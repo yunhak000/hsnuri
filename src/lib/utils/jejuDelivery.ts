@@ -1,12 +1,12 @@
-import { normalizeHeader, toText } from "@/lib/utils/normalize";
+import { RECIPIENT_ADDRESS_HEADERS } from "@/lib/constants/excel";
+import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 export const getJejuDeliverySummary = (rows: Record<string, unknown>[]) => {
   let hasJejuDelivery = false;
   let totalBox = 0;
 
   for (const row of rows) {
-    const addressKey = Object.keys(row).find((key) => normalizeHeader(key) === "받는분주소");
-    const address = toText(addressKey ? row[addressKey] : undefined);
+    const address = pickColumnText(row, RECIPIENT_ADDRESS_HEADERS);
     if (!/제주도|제주특별자치도/.test(address)) continue;
 
     hasJejuDelivery = true;
