@@ -1,9 +1,9 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
-import { CJ_UPLOAD_HEADERS, ORIGINAL_ITEM_COL, ORIGINAL_ORDER_KEY_COLS } from "@/lib/constants/excel";
+import { CJ_UPLOAD_HEADERS, ORIGINAL_ITEM_COL, ORIGINAL_ORDER_KEY_COLS, RECIPIENT_ADDRESS_HEADERS } from "@/lib/constants/excel";
 import { makeDatedFileName } from "@/lib/utils/filename";
-import { normalizeHeader, toText } from "@/lib/utils/normalize";
+import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
@@ -40,39 +40,15 @@ const sanitizeFileName = (name: string, fallback: string) => {
 
 /**
  * ===============================
- * ✅ row에서 후보 컬럼값 찾기
- * - 헤더 공백/줄바꿈 차이 대응
- * - 값이 있으면 반환
- * ===============================
- */
-const pick = (row: TRow, candidates: string[]) => {
-  if (candidates.length === 0) return "";
-
-  const keyMap = new Map<string, string>();
-  for (const k of Object.keys(row)) {
-    keyMap.set(normalizeHeader(k), k);
-  }
-
-  for (const c of candidates) {
-    const actualKey = keyMap.get(normalizeHeader(c)) ?? c;
-    const value = toText(row[actualKey]).trim();
-    if (value) return value;
-  }
-
-  return "";
-};
-
-/**
- * ===============================
  * ✅ CJ 컬럼 매핑 테이블
  * ===============================
  */
-const CJ_VALUE_MAP: Record<string, string[]> = {
+const CJ_VALUE_MAP: Record<string, readonly string[]> = {
   // ===== 받는분(수취인) =====
   받는분성명: ["받는분성명", "수취인명", "수령인", "수취인"],
   받는분전화번호: ["받는분전화번호", "수취인전화번호1", "수취인전화번호2", "수취인휴대폰", "수취인연락처"],
   받는분우편번호: ["받는분우편번호", "수취인우편번호(2)", "수취인우편번호"],
-  받는분주소: ["받는분주소", "수취인주소", "주소", "수령지주소"],
+  받는분주소: RECIPIENT_ADDRESS_HEADERS,
   배송메세지: ["배송메세지", "배송메시지", "배송요청사항", "요청사항"],
 
   // ===== 품목 / 수량 =====
@@ -114,7 +90,7 @@ export const buildCjGroupedRows = (originalHeaders: string[], originalRows: TRow
 
   for (const row of originalRows) {
     // 분류 우선순위: 상품약어 -> 상품명 -> 품목명
-    const itemName = pick(row, ["상품약어", ORIGINAL_ITEM_COL, "상품명", "품목명"]).trim();
+    const itemName = pickColumnText(row, ["상품약어", ORIGINAL_ITEM_COL, "상품명", "품목명"]);
 
     if (!itemName) continue;
 
@@ -141,15 +117,15 @@ export const buildCjGroupedRows = (originalHeaders: string[], originalRows: TRow
 
       // 기존 주문서는 원본엑셀상품명 → 품목명, 사방넷 양식은 상품명 사용
       if (normalized === normalizeHeader("품목명")) {
-        out[cjHeader] = pick(row, CJ_VALUE_MAP["품목명"]);
+        out[cjHeader] = pickColumnText(row, CJ_VALUE_MAP["품목명"]);
         continue;
       }
 
       const candidates = CJ_VALUE_MAP[cjHeader] ?? [cjHeader];
-      let value = pick(row, candidates);
+      let value = pickColumnText(row, candidates);
 
       if (normalized === normalizeHeader("매출처") && !value) {
-        const mallName = pick(row, ["쇼핑몰명"]);
+        const mallName = pickColumnText(row, ["쇼핑몰명"]);
         if (mallName) value = `사방넷-(${mallName})`;
       }
 

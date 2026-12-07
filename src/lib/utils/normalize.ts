@@ -26,3 +26,18 @@ export const toText = (v: unknown): string => {
 
   return String(v);
 };
+
+export const pickColumnText = (row: Record<string, unknown>, candidates: readonly string[]) => {
+  const keyMap = new Map<string, string>();
+  for (const key of Object.keys(row)) {
+    keyMap.set(normalizeHeader(key), key);
+  }
+
+  for (const candidate of candidates) {
+    const key = keyMap.get(normalizeHeader(candidate)) ?? candidate;
+    const value = toText(row[key]).trim();
+    if (value) return value;
+  }
+
+  return "";
+};

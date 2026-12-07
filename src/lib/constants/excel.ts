@@ -20,6 +20,14 @@ export const CJ_UPLOAD_HEADERS = [
 
 export type TCjUploadHeader = (typeof CJ_UPLOAD_HEADERS)[number];
 
+export const RECIPIENT_ADDRESS_HEADERS = [
+  "받는분주소",
+  "수취인주소",
+  "주소",
+  "수령지주소",
+  "받는분주소(전체, 분할)",
+] as const;
+
 export const ORIGINAL_KEY_COL = "상품주문번호";
 export const ORIGINAL_ITEM_COL = "품목명";
 export const ORIGINAL_BOX_COL = "박스수량";
