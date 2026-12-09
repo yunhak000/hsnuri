@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type { TUnmatchedRow } from "@/lib/excel/unmatched";
+import type { TOrderApiJobMeta } from "@/lib/orders/types";
 
 export type TOriginalRow = Record<string, unknown>;
 
@@ -33,6 +34,9 @@ export type TJobState = {
 
   // 회신 업로드 중복 방지용
   uploadedReplyFiles?: TUploadedReplyFile[];
+
+  // 주문 사이트 API로 만든 원본이면 출처와 CJ 회신 상태를 남긴다.
+  orderApi?: TOrderApiJobMeta;
 };
 
 export type TWorkspace = {

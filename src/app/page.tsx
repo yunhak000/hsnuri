@@ -27,6 +27,11 @@ import {
 } from "@/lib/utils/hash";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
+import { buildApiJobs, apiJobId, type TApiImportReport } from "@/lib/excel/fromApiOrders";
+import { applyCjReplies } from "@/lib/orders/applyCjReplies";
+import { MANUAL_UPLOAD_GUIDE, SITE_CATALOG } from "@/lib/orders/sites/catalog";
+import type { TCjReplyRecord, TOrderFetchSiteResponse, TSiteId } from "@/lib/orders/types";
+import { todayKst } from "@/lib/utils/filename";
 
 // 재배포
 
@@ -102,6 +107,10 @@ const ui = {
   td: "border-t border-[#f2f4f6] p-2.5 text-[#4e5968]",
   successTag:
     "pop-in flex items-center gap-1.5 text-[14px] font-semibold text-primary",
+  // 주문 사이트 가져오기 입력
+  input:
+    "w-full rounded-xl border border-[#e5e8eb] bg-white px-3 py-2.5 text-[14px] font-medium text-[#191f28] transition-colors outline-none focus:border-primary disabled:bg-[#f9fafb] disabled:text-[#8b95a1]",
+  fieldLabel: "text-[13px] font-semibold text-[#6b7684]",
 };
 
 export default function HomePage() {
@@ -114,6 +123,14 @@ export default function HomePage() {
     text: "",
   });
   const [error, setError] = useState<string>("");
+
+  // 주문 사이트 API 연동 (1단계)
+  const [apiSite, setApiSite] = useState<TSiteId>(SITE_CATALOG[0].id);
+  const [apiFrom, setApiFrom] = useState<string>(() => todayKst());
+  const [apiTo, setApiTo] = useState<string>(() => todayKst());
+  const [apiReports, setApiReports] = useState<TApiImportReport[]>([]);
+  const [apiConfigured, setApiConfigured] = useState<Record<string, boolean>>({});
+  const [cjConfigured, setCjConfigured] = useState(false);
 
   const [workspace, setWorkspace] = useState<TWorkspace>({ id: "current", jobs: {}, uploadedReplyFiles: [], replyTrackingByOrder: {} });
   const [activeSource, setActiveSource] = useState<string>("");
@@ -194,6 +211,28 @@ export default function HomePage() {
         setRestoring(false);
       }
     })();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/orders/fetch", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          sites?: Array<{ id: TSiteId; configured?: boolean }>;
+          cj?: { configured?: boolean };
+        };
+        if (cancelled) return;
+        setApiConfigured(Object.fromEntries((data.sites ?? []).map((site) => [site.id, Boolean(site.configured)])));
+        setCjConfigured(Boolean(data.cj?.configured));
+      } catch {
+        // 연동 상태를 못 읽어도 기존 원본 업로드 경로는 그대로 동작한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const setBusy = (on: boolean, text = "") => setLoading({ on, text });
@@ -433,6 +472,97 @@ export default function HomePage() {
     }
   };
 
+  const apiBusy = loading.on || restoring || hasReplies;
+  const apiJobs = Object.entries(workspace.jobs).filter(([, item]) => item.orderApi);
+
+  /** 주문 사이트에서 기간 내 주문을 가져와 원본 작업으로 만든다. */
+  const onImportOrders = async (sites: TSiteId[]) => {
+    if (!sites.length || apiBusy) return;
+    if (apiFrom > apiTo) {
+      setError("조회 시작일이 종료일보다 늦습니다.");
+      return;
+    }
+
+    try {
+      setError("");
+      setBusy(true, "주문 사이트에서 가져오는 중...");
+      const response = await fetch("/api/orders/fetch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sites, from: apiFrom, to: apiTo }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; sites?: TOrderFetchSiteResponse[] }
+        | null;
+
+      if (!response.ok || !data?.ok) {
+        setError(data?.error ?? "주문을 가져오지 못했습니다.");
+        return;
+      }
+
+      const results = data.sites ?? [];
+      const { jobs, reports } = await buildApiJobs(results, workspace.jobs, { from: apiFrom, to: apiTo });
+      const next: TWorkspace = { ...workspace, jobs, result: undefined };
+      await saveWorkspace(next);
+      setWorkspace(next);
+      setStep2Done(false);
+      setAggregateCopied(false);
+      setApiReports((prev) => [
+        ...prev.filter((report) => !reports.some((item) => item.site === report.site)),
+        ...reports,
+      ]);
+
+      const imported = results.find((result) => result.status === "ok" && result.count > 0);
+      if (imported) setActiveSource(apiJobId(imported.site));
+
+      const failures = reports.filter((report) => report.status !== "ok");
+      if (failures.length) {
+        setError(failures.map((report) => report.error ?? `${report.label}: 주문을 가져오지 못했습니다.`).join("\n"));
+      }
+    } catch (e: unknown) {
+      setError(getErrorMessage(e) || "주문을 가져오는 중 오류가 발생했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** CJ 회신 API가 설정된 경우에만 운송장을 받아 기존 매칭 로직에 연결한다. */
+  const onCheckCjReplies = async (source: string) => {
+    const target = workspace.jobs[source];
+    if (!target?.orderApi || apiBusy) return;
+
+    try {
+      setError("");
+      setBusy(true, "CJ 회신 확인 중...");
+      const response = await fetch("/api/orders/cj-reply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ from: target.orderApi.from, to: target.orderApi.to }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { status?: string; replies?: TCjReplyRecord[]; error?: string }
+        | null;
+
+      if (!data || data.status !== "ok") {
+        setError(data?.error ?? "CJ 회신을 확인하지 못했습니다.");
+        return;
+      }
+      if (!data.replies?.length) {
+        setError("CJ 회신에 운송장이 아직 없습니다. 잠시 후 다시 확인해 주세요.");
+        return;
+      }
+
+      const next = applyCjReplies(workspace, data.replies);
+      await saveWorkspace(next);
+      setWorkspace(next);
+      setStep(4);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e) || "CJ 회신 확인 중 오류가 발생했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const currentMeta = STEP_META[step - 1];
   const progressPct = ((step - 1) / (STEP_META.length - 1)) * 100;
 
@@ -539,6 +669,120 @@ export default function HomePage() {
                 <input type="file" accept=".xlsx" multiple className="hidden" disabled={loading.on || restoring || hasReplies}
                   onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void onUploadOriginals(files); }} />
               </label>
+
+              {/* ===== 주문 사이트에서 가져오기 (API 연동) ===== */}
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-[#e5e8eb]" />
+                <span className="text-[12px] font-semibold text-[#8b95a1]">또는</span>
+                <span className="h-px flex-1 bg-[#e5e8eb]" />
+              </div>
+
+              <section className="space-y-3 rounded-2xl bg-white p-4" aria-labelledby="api-import-title">
+                <div>
+                  <p id="api-import-title" className={ui.listTitle}>주문 사이트에서 가져오기</p>
+                  <p className={ui.listDesc}>사이트에 쌓인 주문을 받아 원본 엑셀처럼 2~4단계로 처리해요.</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="col-span-2 block space-y-1.5">
+                    <span className={ui.fieldLabel}>사이트</span>
+                    <select
+                      className={ui.input}
+                      value={apiSite}
+                      disabled={apiBusy}
+                      onChange={(e) => setApiSite(e.target.value as TSiteId)}
+                    >
+                      {SITE_CATALOG.map((site) => (
+                        <option key={site.id} value={site.id}>
+                          {site.label}{apiConfigured[site.id] === false ? " (연동 준비 중)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className={ui.fieldLabel}>시작일</span>
+                    <input
+                      type="date"
+                      className={ui.input}
+                      value={apiFrom}
+                      max={apiTo}
+                      disabled={apiBusy}
+                      onChange={(e) => setApiFrom(e.target.value)}
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className={ui.fieldLabel}>종료일</span>
+                    <input
+                      type="date"
+                      className={ui.input}
+                      value={apiTo}
+                      min={apiFrom}
+                      disabled={apiBusy}
+                      onChange={(e) => setApiTo(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  className={ui.btnPrimary}
+                  disabled={apiBusy}
+                  onClick={() => void onImportOrders([apiSite])}
+                >
+                  주문 가져오기 및 처리
+                </button>
+
+                {apiConfigured[apiSite] === false && (
+                  <p className={ui.hint}>
+                    {SITE_CATALOG.find((site) => site.id === apiSite)?.label} API가 아직 설정되지 않았어요. {MANUAL_UPLOAD_GUIDE}
+                  </p>
+                )}
+
+                {apiReports.map((report) => (
+                  <article key={report.site} className="space-y-1.5 rounded-2xl bg-[#f9fafb] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[14px] font-bold text-[#191f28]">{report.label}</p>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold ${
+                          report.status === "ok"
+                            ? "bg-primary-soft text-primary"
+                            : report.status === "not_configured"
+                              ? "bg-[#e5e8eb] text-[#6b7684]"
+                              : "bg-[#fff0f0] text-[#f04452]"
+                        }`}
+                      >
+                        {report.status === "ok" ? `${report.count}행` : report.status === "not_configured" ? "미설정" : "실패"}
+                      </span>
+                    </div>
+                    {report.status === "ok" ? (
+                      <p className={ui.hint}>
+                        새로 추가 {report.added}건 · 중복 갱신 {report.updated}건 · CJ 회신 대기
+                      </p>
+                    ) : (
+                      <p className="break-words text-[13px] leading-relaxed text-[#8b95a1] [overflow-wrap:anywhere]">
+                        {report.error}
+                      </p>
+                    )}
+                    {report.warnings.slice(0, 3).map((warning) => (
+                      <p key={warning} className="break-words text-[12px] leading-relaxed text-[#8b95a1] [overflow-wrap:anywhere]">· {warning}</p>
+                    ))}
+                    {report.warnings.length > 3 && (
+                      <p className="text-[12px] text-[#8b95a1]">외 {report.warnings.length - 3}건</p>
+                    )}
+                    {report.status !== "ok" && (
+                      <button
+                        type="button"
+                        className="rounded-xl bg-white px-3 py-2 text-[13px] font-bold text-[#4e5968] disabled:opacity-40"
+                        disabled={apiBusy}
+                        onClick={() => void onImportOrders([report.site])}
+                      >
+                        {report.label} 다시 시도
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </section>
+
               {sourceEntries.map(([source, sourceJob]) => (
                 <div key={source} className="space-y-1 rounded-2xl bg-white p-4" role="status">
                   <p className={ui.listTitle}>{originalLabel(source)}</p>
@@ -691,6 +935,35 @@ export default function HomePage() {
                   <br />• 여러 원본에 겹치는 주문번호는 자동 반영을 보류하고 미매칭 목록에 표시해요.
                 </p>
               </div>
+
+              {/* API로 가져온 주문의 CJ 회신 대기 상태 */}
+              {apiJobs.map(([source, apiJob]) => (
+                <div key={source} className="space-y-2 rounded-2xl bg-white p-4">
+                  <p className={ui.listTitle}>
+                    {SITE_CATALOG.find((site) => site.id === apiJob.orderApi?.site)?.label ?? "사이트"} 주문 · CJ 회신{" "}
+                    {apiJob.orderApi?.replyStatus === "replied" ? "반영 완료" : "대기"}
+                  </p>
+                  <p className={ui.hint}>
+                    {apiJob.orderApi?.from} ~ {apiJob.orderApi?.to} · {apiJob.originalRows.length.toLocaleString()}행
+                  </p>
+                  {apiJob.orderApi?.replyStatus === "waiting" && (
+                    cjConfigured ? (
+                      <button
+                        type="button"
+                        className={ui.btnSecondary}
+                        disabled={apiBusy}
+                        onClick={() => void onCheckCjReplies(source)}
+                      >
+                        CJ 회신 확인
+                      </button>
+                    ) : (
+                      <p className={ui.hint}>
+                        CJ 회신 API가 설정되지 않아 위에서 회신 엑셀을 올려 주세요. 회신 대기 상태는 그대로 남아 있어요.
+                      </p>
+                    )
+                  )}
+                </div>
+              ))}
 
               {step3Done && (
                 <div className={ui.successTag}>
