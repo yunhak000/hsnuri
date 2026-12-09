@@ -267,6 +267,7 @@ export default function HomePage() {
       setWorkspace({ id: "current", jobs: {}, uploadedReplyFiles: [], replyTrackingByOrder: {} });
       setStep2Done(false);
       setAggregateCopied(false);
+      setApiReports([]);
       setStep(1);
       setError("");
 

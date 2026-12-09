@@ -1,13 +1,12 @@
 import ExcelJS from "exceljs";
 import type { TJobState } from "@/lib/db";
-import { mergeApiRows } from "@/lib/orders/dedupe";
+import { getApiRowSignature, mergeApiRows } from "@/lib/orders/dedupe";
 import type {
   TOrderApiJobMeta,
   TOrderFetchSiteResponse,
   TOrderRecord,
   TSiteId,
 } from "@/lib/orders/types";
-import { getApiRowSignature } from "@/lib/orders/dedupe";
 
 export const API_JOB_PREFIX = "api-";
 export const apiJobId = (site: TSiteId) => `${API_JOB_PREFIX}${site}`;
