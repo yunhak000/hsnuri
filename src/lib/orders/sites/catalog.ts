@@ -77,7 +77,7 @@ export const SITE_CATALOG: readonly TSiteCatalogItem[] = [
       "SABANGNET_API_BASE_URL",
     ],
     headers: SABANGNET_HEADERS,
-    // 파일명에 '수플린'이 들어가면 수플린 시트 규칙이 적용되므로 접두어에 넣지 않는다.
+    // 원본 파일명이 '주문서_'로 시작하면 어드민 주문서 규칙이 걸리므로 접두어를 다르게 쓴다.
     filePrefix: "사방넷_API주문",
   },
   {
