@@ -101,8 +101,8 @@ test("the final layout has all 28 rows, the reference cell blocks and a saved to
   assert.equal(sheet.getCell("A20").master.address, "A7");
   assert.equal(sheet.getCell("B18").master.address, "B7");
   assert.equal(sheet.getCell("B20").master.address, "B19");
-  assert.equal(sheet.getCell("C7").fill.fgColor.argb, "FF7030A0");
-  assert.equal(sheet.getCell("C7").font.color.argb, "FFFFFFFF");
+  assert.equal(sheet.getCell("C7").fill.fgColor.argb, "FFBD9ED9");
+  assert.equal(sheet.getCell("C7").font.color.argb, "FF000000");
   assert.equal(sheet.getCell("C8").fill.fgColor.argb, "FFFFFF00");
   assert.equal(sheet.getCell("C14").fill.fgColor.argb, "FF00B0F0");
   assert.equal(sheet.getCell("C25").text, "2.5kg(9~13입)");
