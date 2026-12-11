@@ -25,7 +25,7 @@ import {
   isSameFingerprint,
   type TFileFingerprint,
 } from "@/lib/utils/hash";
-import { normalizeHeader } from "@/lib/utils/normalize";
+import { getShipmentSummary } from "@/lib/excel/shipmentSummary";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
 import { OrderCancellation } from "./OrderCancellation";
 import { cancelOriginalOrders, countManualCancellations, type TCancellationSelection } from "@/lib/excel/manualCancellation";
@@ -140,46 +140,15 @@ export default function HomePage() {
     [job?.originalRows],
   );
 
-  /**
-   * ✅ 총 수량 계산
-   * - "박스수량" 우선
-   * - 없으면 "수량"
-   * - trim 후 숫자 변환
-   */
-  const totalQuantity = useMemo(() => {
-    if (!job?.originalRows?.length) return 0;
-
-    const rows = job.originalRows as TRow[];
-
-    // 어떤 컬럼을 쓸지 결정
-    const hasBoxCol = job.originalHeaders.some(
-      (h) => normalizeHeader(h) === normalizeHeader("박스수량"),
-    );
-
-    const hasQtyCol = job.originalHeaders.some(
-      (h) => normalizeHeader(h) === normalizeHeader("수량"),
-    );
-
-    const targetCol = hasBoxCol ? "박스수량" : hasQtyCol ? "수량" : null;
-
-    if (!targetCol) return 0;
-
-    let sum = 0;
-
-    for (const row of rows) {
-      const raw = String(row[targetCol] ?? "").trim();
-
-      if (!raw) continue;
-
-      const num = Number(raw.replace(/,/g, "")); // 1,000 같은 값 대비
-
-      if (Number.isFinite(num)) {
-        sum += num;
-      }
-    }
-
-    return sum;
-  }, [job?.originalRows, job?.originalHeaders]);
+  const shipmentSummaries = useMemo(
+    () => Object.fromEntries(Object.entries(workspace.jobs).map(([source, item]) => [source, getShipmentSummary(item)])),
+    [workspace.jobs],
+  );
+  const totalQuantity = shipmentSummaries[activeSource]?.boxes ?? 0;
+  const shipmentTotals = Object.values(shipmentSummaries).reduce((total, item) => ({
+    boxes: total.boxes + item.boxes,
+    cancelled: total.cancelled + item.cancelled,
+  }), { boxes: 0, cancelled: 0 });
 
   useEffect(() => {
     (async () => {
@@ -741,40 +710,45 @@ export default function HomePage() {
           {/* Step 4 */}
           {step === 4 && (
             <>
-              {localResult ? (
-                <div className={ui.statsGrid}>
-                  <div className={ui.stat}>
-                    <div className={ui.statKey}>원본 총 행 수</div>
-                    <div className={ui.statVal}>{sourceEntries.reduce((sum, [, item]) => sum + item.originalRows.length, 0)}</div>
-                  </div>
-                  <div className={ui.stat}>
-                    <div className={ui.statKey}>회신 키 수</div>
-                    <div className={ui.statVal}>
-                      {localResult.totalReplyCount}
+              <div className={ui.statsGrid}>
+                {localResult && (
+                  <>
+                    <div className={ui.stat}>
+                      <div className={ui.statKey}>원본 총 행 수</div>
+                      <div className={ui.statVal}>{sourceEntries.reduce((sum, [, item]) => sum + item.originalRows.length, 0)}</div>
                     </div>
-                  </div>
-                  <div className={ui.stat}>
-                    <div className={ui.statKey}>매칭 주문번호</div>
-                    <div className={`${ui.statVal} text-primary`}>
-                      {localResult.matchedCount}
+                    <div className={ui.stat}>
+                      <div className={ui.statKey}>회신 키 수</div>
+                      <div className={ui.statVal}>{localResult.totalReplyCount}</div>
                     </div>
-                  </div>
-                  <div className={ui.stat}>
-                    <div className={ui.statKey}>미매칭</div>
-                    <div
-                      className={`${ui.statVal} ${localResult.unmatched.length > 0 ? "text-[#f04452]" : ""}`}
-                    >
-                      {localResult.unmatched.length}
+                    <div className={ui.stat}>
+                      <div className={ui.statKey}>매칭 주문번호</div>
+                      <div className={`${ui.statVal} text-primary`}>{localResult.matchedCount}</div>
                     </div>
-                  </div>
+                    <div className={ui.stat}>
+                      <div className={ui.statKey}>미매칭</div>
+                      <div className={`${ui.statVal} ${localResult.unmatched.length > 0 ? "text-[#f04452]" : ""}`}>
+                        {localResult.unmatched.length}
+                      </div>
+                    </div>
+                  </>
+                )}
+                <div className={ui.stat}>
+                  <div className={ui.statKey}>출고 박스 수</div>
+                  <div className={ui.statVal}>{shipmentTotals.boxes.toLocaleString("ko-KR")}개</div>
+                </div>
+                <div className={ui.stat}>
+                  <div className={ui.statKey}>취소 건수</div>
+                  <div className={ui.statVal}>{shipmentTotals.cancelled.toLocaleString("ko-KR")}건</div>
+                </div>
+                {localResult && (
                   <div className={`${ui.stat} col-span-2`}>
                     <div className={ui.statKey}>원본 중복키</div>
-                    <div className={ui.statVal}>
-                      {localResult.duplicates.length}
-                    </div>
+                    <div className={ui.statVal}>{localResult.duplicates.length}</div>
                   </div>
-                </div>
-              ) : (
+                )}
+              </div>
+              {!localResult && (
                 <div className="rounded-2xl bg-white p-5 text-center text-[14px] text-[#8b95a1]">
                   {allOrdersCancelled ? "출고 대상이 없어 CJ 회신 없이 최종 엑셀을 받을 수 있어요." : "회신 업로드 후 결과가 표시됩니다."}
                 </div>
@@ -786,6 +760,9 @@ export default function HomePage() {
                     <p className={ui.listTitle}>{originalLabel(source)}</p>
                     <p className={ui.hint}>{sourceJob.originalFileName}</p>
                     <p className={ui.hint}>매칭 {localResult?.sources[source]?.matchedCount ?? 0}건 · 미매칭 {localResult?.sources[source]?.unmatchedCount ?? 0}건</p>
+                    <p className={ui.hint}>
+                      출고 박스 {shipmentSummaries[source].boxes.toLocaleString("ko-KR")}개 · 취소 {shipmentSummaries[source].cancelled.toLocaleString("ko-KR")}건
+                    </p>
                     <button className={ui.btnPrimary} disabled={loading.on || (!step3Done && !allOrdersCancelled)}
                       onClick={() => onDownloadFinal(source)}>{originalLabel(source)} {allOrdersCancelled ? "취소 반영본" : "운송장 반영본"} 다운로드</button>
                   </div>

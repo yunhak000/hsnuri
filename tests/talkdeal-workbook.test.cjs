@@ -82,13 +82,15 @@ test("Talk Deal final download moves the order sheet, fills active orders across
   assert.deepEqual(final.worksheets.map((sheet) => sheet.name), [orderSheetName, "품목별", "취소", "메모"]);
   const main = final.getWorksheet(orderSheetName);
   assert.deepEqual(main.getRow(1).values.slice(1), ["A", "MALL-A", "품목1", "000123"]);
-  assert.equal(main.getCell("B2").value, "B");
+  assert.equal(main.getCell("B2").value, "MALL-C");
   assert.equal(main.getCell("D2").value, "");
+  assert.equal(main.rowCount, 2);
   const detail = final.getWorksheet("품목별");
   assert.equal(detail.getCell("D1").value, "송장번호");
   assert.equal(detail.getCell("D2").value, "000123");
   assert.equal(detail.getCell("D3").value, "");
-  assert.equal(detail.getCell("D5").value, "");
+  assert.equal(detail.getCell("D4").value, "");
+  assert.equal(detail.rowCount, 4);
   assert.equal(final.getWorksheet("취소").getCell("C2").value, "");
   assert.equal(final.getWorksheet("메모").getCell("A2").value, "출고 메모");
 });

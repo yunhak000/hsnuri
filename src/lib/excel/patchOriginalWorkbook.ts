@@ -49,6 +49,76 @@ const shiftReferenceUp = (reference: string) => reference.replace(
   (_, column: string, row: string) => `${column}${Math.max(1, Number(row) - 1)}`,
 );
 
+const createRowShift = (removedRows: number[]) => {
+  const deleted = new Set(removedRows);
+  const sorted = [...deleted].sort((a, b) => a - b);
+  const newRow = (row: number) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (sorted[mid] < row) low = mid + 1;
+      else high = mid;
+    }
+    return row - low;
+  };
+  const reference = (value: string, preserveAnchor = false) => value.split(/\s+/).map((range) => {
+    const match = /^(\$?[A-Z]+\$?)(\d+)(?::(\$?[A-Z]+\$?)(\d+))?$/.exec(range);
+    if (!match) return range;
+    const [, firstColumn, first, lastColumn, last] = match;
+    const firstRow = Number(first);
+    const start = newRow(firstRow);
+    if (!last) return deleted.has(firstRow) && !preserveAnchor ? "" : `${firstColumn}${start}`;
+    const lastRow = Number(last);
+    const end = newRow(lastRow) - Number(deleted.has(lastRow));
+    return end < start ? "" : `${firstColumn}${start}:${lastColumn}${end}`;
+  }).filter(Boolean).join(" ");
+  return { deleted, newRow, reference };
+};
+
+const compactWorksheetRows = (document: Document, shift: ReturnType<typeof createRowShift>) => {
+  const sheetData = document.getElementsByTagNameNS(NS, "sheetData")[0];
+  for (const row of children(sheetData, "row")) {
+    const value = Number(row.getAttribute("r"));
+    if (shift.deleted.has(value)) {
+      sheetData.removeChild(row);
+      continue;
+    }
+    const next = shift.newRow(value);
+    if (next === value) continue;
+    row.setAttribute("r", String(next));
+    for (const cell of children(row, "c")) {
+      cell.setAttribute("r", (cell.getAttribute("r") ?? "").replace(/\d+$/, String(next)));
+    }
+  }
+  const ranges = ["dimension", "mergeCell", "hyperlink", "conditionalFormatting", "dataValidation",
+    "ignoredError", "autoFilter", "sortState", "selection", "pane", "sheetView"];
+  for (const name of ranges) {
+    const elements = Array.from(document.getElementsByTagNameNS(NS, name));
+    for (const element of elements) {
+      const anchor = ["dimension", "selection", "pane", "sheetView"].includes(name);
+      for (const attribute of ["ref", "sqref", "activeCell", "topLeftCell"]) {
+        const original = element.getAttribute(attribute);
+        if (!original) continue;
+        const ref = shift.reference(original, anchor);
+        if (ref || anchor) element.setAttribute(attribute, ref || "A1");
+        else element.parentNode?.removeChild(element);
+      }
+      if (name === "pane" && element.getAttribute("state")?.startsWith("frozen")) {
+        const frozenRows = Number(element.getAttribute("ySplit") ?? 0);
+        if (frozenRows > 0) element.setAttribute("ySplit", String(shift.newRow(frozenRows + 1) - 1));
+      }
+    }
+  }
+  for (const [container, entry] of [["mergeCells", "mergeCell"], ["dataValidations", "dataValidation"]]) {
+    for (const element of Array.from(document.getElementsByTagNameNS(NS, container))) {
+      const count = children(element, entry).length;
+      if (count) element.setAttribute("count", String(count));
+      else element.parentNode?.removeChild(element);
+    }
+  }
+};
+
 const removeHeaderRow = (document: Document) => {
   const sheetData = document.getElementsByTagNameNS(NS, "sheetData")[0];
   if (!sheetData) throw new Error("헤더를 삭제할 시트의 데이터를 찾지 못했습니다.");
@@ -139,6 +209,23 @@ export const patchOriginalWorkbook = async (
   const fillIds = new Map<boolean, number>();
   const styleIds = new Map<string, number>();
 
+  const patchTables = async (path: string, update: (table: Element, document: Document) => void) => {
+    const directory = path.slice(0, path.lastIndexOf("/"));
+    const fileName = path.slice(path.lastIndexOf("/") + 1);
+    const relationPart = zip.file(`${directory}/_rels/${fileName}.rels`);
+    if (!relationPart) return;
+    const relations = parse(await relationPart.async("string"));
+    for (const relation of Array.from(relations.getElementsByTagName("Relationship"))) {
+      if (!relation.getAttribute("Type")?.endsWith("/table")) continue;
+      const tablePath = resolvePart(relation.getAttribute("Target") ?? "", directory);
+      const tableDocument = parse(await requirePart(zip, tablePath));
+      const table = tableDocument.documentElement;
+      if (!table) continue;
+      update(table, tableDocument);
+      zip.file(tablePath, serializer.serializeToString(tableDocument));
+    }
+  };
+
   const styleFor = (sourceId: number, highlight: boolean | undefined, text: boolean) => {
     if (highlight === undefined && !text) return sourceId;
     const key = `${sourceId}:${highlight}:${text}`;
@@ -189,12 +276,6 @@ export const patchOriginalWorkbook = async (
     const originalStyleIds = new Map(Array.from(cellMap, ([address, cell]) => [address, cell.getAttribute("s")]));
     let maxRow = 1;
     let maxColumn = 1;
-
-    // 다른 주문의 셀 주소와 기존 수식 및 표 참조는 그대로 둔다.
-    for (const rowNumber of patch.removeRows ?? []) {
-      const row = rowMap.get(rowNumber);
-      if (row) sheetData.removeChild(row);
-    }
 
     for (const cellPatch of patch.cells) {
       const rowNumber = Number(cellPatch.address.match(/\d+$/)?.[0]);
@@ -249,6 +330,23 @@ export const patchOriginalWorkbook = async (
       }
       dimension.setAttribute("ref", `${start}:${letters}${maxRow}`);
     }
+    if (patch.removeRows?.length) {
+      const shift = createRowShift(patch.removeRows);
+      compactWorksheetRows(document, shift);
+      await patchTables(path, (table, tableDocument) => {
+        const ref = table.getAttribute("ref") ?? "";
+        table.setAttribute("ref", shift.reference(ref) || shift.reference(ref.split(":")[0], true));
+        for (const name of ["autoFilter", "sortState", "sortCondition"]) {
+          for (const element of Array.from(tableDocument.getElementsByTagNameNS(NS, name))) {
+            const ref = element.getAttribute("ref");
+            if (!ref) continue;
+            const shifted = shift.reference(ref);
+            if (shifted) element.setAttribute("ref", shifted);
+            else element.parentNode?.removeChild(element);
+          }
+        }
+      });
+    }
     zip.file(path, serializer.serializeToString(document));
   }
   if (styleIds.size > 0) zip.file("xl/styles.xml", serializer.serializeToString(styles));
@@ -259,31 +357,18 @@ export const patchOriginalWorkbook = async (
     removeHeaderRow(document);
     zip.file(path, serializer.serializeToString(document));
 
-    // 헤더를 삭제한 시트의 표와 필터 범위를 조정한다.
-    const directory = path.slice(0, path.lastIndexOf("/"));
-    const fileName = path.slice(path.lastIndexOf("/") + 1);
-    const relationPart = zip.file(`${directory}/_rels/${fileName}.rels`);
-    if (relationPart) {
-      const relations = parse(await relationPart.async("string"));
-      for (const relation of Array.from(relations.getElementsByTagName("Relationship"))) {
-        if (!relation.getAttribute("Type")?.endsWith("/table")) continue;
-        const tablePath = resolvePart(relation.getAttribute("Target") ?? "", directory);
-        const tableDocument = parse(await requirePart(zip, tablePath));
-        const table = tableDocument.documentElement;
-        if (!table) continue;
-        const originalRef = table.getAttribute("ref") ?? "";
-        const removedTableHeader = Number(originalRef.split(":")[0].match(/\d+$/)?.[0]) === 1;
-        table.setAttribute("ref", shiftReferenceUp(originalRef));
-        if (removedTableHeader) table.setAttribute("headerRowCount", "0");
-        for (const name of ["autoFilter", "sortState"]) {
-          for (const element of Array.from(table.getElementsByTagNameNS(NS, name))) {
-            if (removedTableHeader) element.parentNode?.removeChild(element);
-            else if (element.hasAttribute("ref")) element.setAttribute("ref", shiftReferenceUp(element.getAttribute("ref") ?? ""));
-          }
+    await patchTables(path, (table) => {
+      const originalRef = table.getAttribute("ref") ?? "";
+      const removedTableHeader = Number(originalRef.split(":")[0].match(/\d+$/)?.[0]) === 1;
+      table.setAttribute("ref", shiftReferenceUp(originalRef));
+      if (removedTableHeader) table.setAttribute("headerRowCount", "0");
+      for (const name of ["autoFilter", "sortState"]) {
+        for (const element of Array.from(table.getElementsByTagNameNS(NS, name))) {
+          if (removedTableHeader) element.parentNode?.removeChild(element);
+          else if (element.hasAttribute("ref")) element.setAttribute("ref", shiftReferenceUp(element.getAttribute("ref") ?? ""));
         }
-        zip.file(tablePath, serializer.serializeToString(tableDocument));
       }
-    }
+    });
   }
   if (options.moveHeaderSheetToFront) {
     const index = sheets.findIndex((sheet) => sheet.getAttribute("name") === options.headerSheetName);
