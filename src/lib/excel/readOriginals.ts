@@ -1,8 +1,21 @@
-import type { TJobState } from "@/lib/db";
+import type { TJobState, TWorkspace } from "@/lib/db";
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { fingerprintFile, isSameFingerprint } from "@/lib/utils/hash";
-import { readExcelFile } from "./read";
+import { isTalkDealFile, readExcelFile, readOriginalWorkbook } from "./read";
+
+export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<TWorkspace> => {
+  const jobs = { ...workspace.jobs };
+  for (const [source, job] of Object.entries(jobs)) {
+    if (!isTalkDealFile(job.originalFileName)) continue;
+    if (!job.originalWorkbookBuffer) {
+      throw new Error(`${job.originalFileName}: 저장된 원본 파일이 없습니다. 1단계에서 다시 업로드해 주세요.`);
+    }
+    const { headers, rows, rowNumbers } = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
+    jobs[source] = { ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers };
+  }
+  return { ...workspace, jobs };
+};
 
 // Validate all files before appending them in selection order. Originals of the
 // same format are independent jobs, and any number of originals is supported.
