@@ -115,8 +115,9 @@ test("final download creates the cancellation worksheet and removes confirmed ro
   assert.deepEqual(result.worksheets.map((sheet) => sheet.name), ["전체 주문", "품목별", "메모", "취소"]);
   assert.equal(result.getWorksheet("전체 주문").getCell("F2").text, "000123");
   assert.equal(result.getWorksheet("전체 주문").getCell("A3").text, "");
-  assert.equal(result.getWorksheet("품목별").getCell("A2").text, "");
-  assert.equal(result.getWorksheet("품목별").getCell("F3").text, "000123");
+  assert.equal(result.getWorksheet("품목별").getCell("A2").text, "A");
+  assert.equal(result.getWorksheet("품목별").getCell("F2").text, "000123");
+  assert.equal(result.getWorksheet("품목별").rowCount, 2);
   assert.equal(result.getWorksheet("메모").getCell("A1").text, "유지할 메모");
   const sheet = result.getWorksheet("취소");
   assert.deepEqual(sheet.getRow(1).values.slice(1), headers);
@@ -136,8 +137,8 @@ test("a row without an order key can be cancelled by name without removing other
   const job = cancelOriginalOrders(workspace, [selection]).jobs["original-1"];
   assert.deepEqual(job.originalRowNumbers, [2, 3, 4, 6]);
   const result = await downloadFinal(job);
-  assert.equal(result.getWorksheet("전체 주문").getCell("B5").text, "");
-  assert.equal(result.getWorksheet("전체 주문").getCell("B6").text, "다른 상품");
+  assert.equal(result.getWorksheet("전체 주문").getCell("B5").text, "다른 상품");
+  assert.equal(result.getWorksheet("전체 주문").rowCount, 5);
   assert.equal(result.getWorksheet("품목별").getCell("B4").text, keyless[1]);
   assert.equal(result.getWorksheet("취소").getCell("B2").text, keyless[1]);
 });

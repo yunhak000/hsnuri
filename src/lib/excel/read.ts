@@ -14,6 +14,7 @@ export type TReadExcelResult = {
   rowNumbers: number[];
   originalWorkbookBuffer?: ArrayBuffer;
   suplinSheetName?: string;
+  autoCancelledOrderCount: number;
 };
 
 export const readHeaders = (worksheet: ExcelJS.Worksheet) => {
@@ -64,6 +65,7 @@ export const findTalkDealWorksheet = (workbook: ExcelJS.Workbook, fileName: stri
 export const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excludedKeys?: Set<string>) => {
   const rows: TExcelRow[] = [];
   const rowNumbers: number[] = [];
+  const cancelledKeys = new Set<string>();
 
   worksheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
@@ -75,11 +77,17 @@ export const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[
       rowData[header] = cellValue ?? "";
     });
 
-    if (excludedKeys?.has(getOriginalOrderKey(rowData))) return;
+    if (excludedKeys?.size) {
+      const key = getOriginalOrderKey(rowData);
+      if (excludedKeys.has(key)) {
+        cancelledKeys.add(key);
+        return;
+      }
+    }
     rows.push(rowData);
     rowNumbers.push(rowNumber);
   });
-  return { rows, rowNumbers };
+  return { rows, rowNumbers, autoCancelledOrderCount: cancelledKeys.size };
 };
 
 export const findCancellationWorksheet = (workbook: ExcelJS.Workbook) =>

@@ -324,10 +324,9 @@ export const downloadOriginalWithTracking = async (
   const worksheets = legacySheet ? [legacySheet] : workbook.worksheets;
   let shipmentRows = rows;
   let shipmentReplies = replyTrackingByOrder;
-  const manualKeys = new Set(manualCancelledOrderKeys);
-  if (isTalkDeal || manualKeys.size > 0) {
-    const cancelledKeys = isTalkDeal ? getTalkDealCancelledKeys(workbook) : new Set<string>();
-    for (const key of manualKeys) cancelledKeys.add(key);
+  const cancelledKeys = isTalkDeal ? getTalkDealCancelledKeys(workbook) : new Set<string>();
+  for (const key of manualCancelledOrderKeys) cancelledKeys.add(key);
+  if (isTalkDeal || cancelledKeys.size > 0) {
     shipmentRows = rows.filter((row) => !cancelledKeys.has(getOriginalOrderKey(row)));
     const shipmentKeys = new Set(shipmentRows.map(getOriginalOrderKey).filter(Boolean));
     shipmentReplies = Object.fromEntries(Object.entries(replyTrackingByOrder ?? {})
@@ -335,9 +334,9 @@ export const downloadOriginalWithTracking = async (
   }
   const patches = fillTrackingInWorksheets(worksheets, headers, shipmentRows, shipmentReplies);
   let addSheetName: string | undefined;
-  if (manualKeys.size || manualCancelledRowNumbers.length) {
+  if (cancelledKeys.size || manualCancelledRowNumbers.length) {
     const orderSheet = headerSheet ?? legacySheet ?? findSuplinWorksheet(workbook) ?? pickWorksheet(workbook);
-    if (orderSheet) addSheetName = addCancellationPatches(workbook, orderSheet, manualKeys, new Set(manualCancelledRowNumbers), patches);
+    if (orderSheet) addSheetName = addCancellationPatches(workbook, orderSheet, cancelledKeys, new Set(manualCancelledRowNumbers), patches);
   }
   const firstHeaders: string[] = [];
   const firstSheet = workbook.worksheets[0];

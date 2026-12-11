@@ -26,6 +26,7 @@ export type TJobState = {
   originalRowNumbers?: number[];
   originalWorkbookBuffer?: ArrayBuffer;
   suplinSheetName?: string;
+  autoCancelledOrderCount?: number;
   manualCancelledOrderKeys?: string[];
   manualCancelledRowNumbers?: number[];
   replyTrackingByOrder?: Record<string, string[]>;
