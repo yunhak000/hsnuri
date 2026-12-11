@@ -28,6 +28,10 @@ export const RECIPIENT_ADDRESS_HEADERS = [
   "받는분주소(전체, 분할)",
 ] as const;
 
+export const RECIPIENT_NAME_HEADERS = [
+  "받는분성명", "수취인명", "수령인", "수취인",
+] as const;
+
 export const ORIGINAL_KEY_COL = "상품주문번호";
 export const ORIGINAL_ITEM_COL = "품목명";
 export const ORIGINAL_BOX_COL = "박스수량";

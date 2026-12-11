@@ -27,6 +27,8 @@ import {
 } from "@/lib/utils/hash";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
+import { OrderCancellation } from "./OrderCancellation";
+import { cancelOriginalOrders, countManualCancellations, type TCancellationSelection } from "@/lib/excel/manualCancellation";
 
 // 재배포
 
@@ -118,6 +120,7 @@ export default function HomePage() {
   const [workspace, setWorkspace] = useState<TWorkspace>({ id: "current", jobs: {}, uploadedReplyFiles: [], replyTrackingByOrder: {} });
   const [activeSource, setActiveSource] = useState<string>("");
   const [restoring, setRestoring] = useState(true);
+  const [pendingCancellation, setPendingCancellation] = useState(false);
   const job = workspace.jobs[activeSource] ?? null;
   const localResult = workspace.result ?? null;
   const sourceEntries = Object.entries(workspace.jobs);
@@ -199,15 +202,17 @@ export default function HomePage() {
   const setBusy = (on: boolean, text = "") => setLoading({ on, text });
 
   // ✅ 각 단계 완료 여부 (= 다음 단계로 넘어갈 수 있는 조건)
-  const step1Done = sourceEntries.some(([, item]) => item.originalRows.length > 0);
+  const hasShipmentRows = sourceEntries.some(([, item]) => item.originalRows.length > 0);
+  const allOrdersCancelled = !hasShipmentRows && sourceEntries.some(([, item]) => countManualCancellations(item) > 0);
+  const step1Done = hasShipmentRows || allOrdersCancelled;
   const step3Done = !!localResult;
 
-  const goNext = () => setStep((s) => (s < 4 ? ((s + 1) as TStep) : s));
-  const goPrev = () => setStep((s) => (s > 1 ? ((s - 1) as TStep) : s));
+  const goNext = () => setStep((s) => s === 2 && allOrdersCancelled ? 4 : s < 4 ? ((s + 1) as TStep) : s);
+  const goPrev = () => setStep((s) => s === 4 && allOrdersCancelled ? 2 : s > 1 ? ((s - 1) as TStep) : s);
 
   // 현재 단계에서 "다음" 버튼 활성화 조건
   const nextEnabled =
-    (step === 1 && step1Done) ||
+    (step === 1 && step1Done && !pendingCancellation) ||
     (step === 2 && step1Done) ||
     (step === 3 && step3Done);
 
@@ -228,6 +233,7 @@ export default function HomePage() {
       setWorkspace({ id: "current", jobs: {}, uploadedReplyFiles: [], replyTrackingByOrder: {} });
       setStep2Done(false);
       setAggregateCopied(false);
+      setPendingCancellation(false);
       setStep(1);
       setError("");
 
@@ -283,6 +289,25 @@ export default function HomePage() {
     }
   };
 
+  const onConfirmCancellation = async (orders: TCancellationSelection[]) => {
+    if (hasReplies || loading.on || restoring) return false;
+    try {
+      setError("");
+      setBusy(true, "출고 취소 저장 중...");
+      const next = cancelOriginalOrders(workspace, orders);
+      await saveWorkspace(next);
+      setWorkspace(next);
+      setStep2Done(false);
+      setAggregateCopied(false);
+      return true;
+    } catch (e) {
+      setError(getErrorMessage(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onDownloadCjZip = async () => {
     if (!job) return;
 
@@ -293,6 +318,7 @@ export default function HomePage() {
       const groups = buildCjGroupedRows(
         job.originalHeaders,
         job.originalRows as TRow[],
+        job,
       );
 
       await downloadCjUploadsZip(groups);
@@ -317,6 +343,7 @@ export default function HomePage() {
       const groups = buildCjGroupedRows(
         job.originalHeaders,
         job.originalRows as TRow[],
+        job,
       );
 
       await downloadCjUploadsSingle(groups, job.originalFileName);
@@ -408,6 +435,8 @@ export default function HomePage() {
         job.originalWorkbookBuffer,
         job.replyTrackingByOrder,
         job.suplinSheetName,
+        job.manualCancelledOrderKeys,
+        job.manualCancelledRowNumbers,
       );
     } catch (e: unknown) {
       setError(getErrorMessage(e) || "최종 엑셀 생성 중 오류가 발생했습니다.");
@@ -543,9 +572,15 @@ export default function HomePage() {
                 <div key={source} className="space-y-1 rounded-2xl bg-white p-4" role="status">
                   <p className={ui.listTitle}>{originalLabel(source)}</p>
                   <p className="break-all text-[13px] text-[#6b7684]">{sourceJob.originalFileName}</p>
-                  <p className={ui.hint}>{sourceJob.originalRows.length.toLocaleString()}행 · 업로드 완료</p>
+                  <p className={ui.hint}>{sourceJob.originalRows.length.toLocaleString()}행 · 업로드 완료
+                    {countManualCancellations(sourceJob) > 0 && ` · 출고 취소 ${countManualCancellations(sourceJob)}건`}
+                  </p>
                 </div>
               ))}
+              {sourceEntries.length > 0 && !hasReplies && (
+                <OrderCancellation jobs={workspace.jobs} disabled={loading.on || restoring} sourceLabel={originalLabel}
+                  onPendingChange={setPendingCancellation} onConfirm={onConfirmCancellation} />
+              )}
               {hasReplies && <p className={ui.hint}>회신을 반영한 뒤에는 원본을 추가할 수 없어요. 새 작업은 상단 초기화 버튼으로 시작해주세요.</p>}
             </>
           )}
@@ -619,7 +654,7 @@ export default function HomePage() {
               <div className={ui.btnRow}>
                 <button
                   className={ui.listBtn}
-                  disabled={loading.on || restoring}
+                  disabled={loading.on || restoring || !job?.originalRows.length}
                   onClick={onDownloadCjZip}
                 >
                   <span className={ui.listIcon}>🗂️</span>
@@ -632,7 +667,7 @@ export default function HomePage() {
 
                 <button
                   className={ui.listBtn}
-                  disabled={loading.on || restoring}
+                  disabled={loading.on || restoring || !job?.originalRows.length}
                   onClick={onDownloadCjSingle}
                 >
                   <span className={ui.listIcon}>📄</span>
@@ -644,10 +679,10 @@ export default function HomePage() {
                 </button>
               </div>
 
-              <p className={ui.hint}>
+              {allOrdersCancelled ? <p className={ui.hint}>모든 주문이 취소됐어요. 다음 단계에서 취소 시트가 포함된 엑셀을 받을 수 있어요.</p> : <p className={ui.hint}>
                 집계를 확인한 뒤 다음 단계로 넘어갈 수 있어요. 집계는
                 “상품약어 → 품목명 → 상품명” 순으로 분류해 합산합니다.
-              </p>
+              </p>}
 
               {step2Done && (
                 <div className={ui.successTag}>
@@ -741,7 +776,7 @@ export default function HomePage() {
                 </div>
               ) : (
                 <div className="rounded-2xl bg-white p-5 text-center text-[14px] text-[#8b95a1]">
-                  회신 업로드 후 결과가 표시됩니다.
+                  {allOrdersCancelled ? "출고 대상이 없어 CJ 회신 없이 최종 엑셀을 받을 수 있어요." : "회신 업로드 후 결과가 표시됩니다."}
                 </div>
               )}
 
@@ -751,8 +786,8 @@ export default function HomePage() {
                     <p className={ui.listTitle}>{originalLabel(source)}</p>
                     <p className={ui.hint}>{sourceJob.originalFileName}</p>
                     <p className={ui.hint}>매칭 {localResult?.sources[source]?.matchedCount ?? 0}건 · 미매칭 {localResult?.sources[source]?.unmatchedCount ?? 0}건</p>
-                    <button className={ui.btnPrimary} disabled={loading.on || !step3Done}
-                      onClick={() => onDownloadFinal(source)}>{originalLabel(source)} 운송장 반영본 다운로드</button>
+                    <button className={ui.btnPrimary} disabled={loading.on || (!step3Done && !allOrdersCancelled)}
+                      onClick={() => onDownloadFinal(source)}>{originalLabel(source)} {allOrdersCancelled ? "취소 반영본" : "운송장 반영본"} 다운로드</button>
                   </div>
                 ))}
 

@@ -16,7 +16,7 @@ export type TReadExcelResult = {
   suplinSheetName?: string;
 };
 
-const readHeaders = (worksheet: ExcelJS.Worksheet) => {
+export const readHeaders = (worksheet: ExcelJS.Worksheet) => {
   const headers: string[] = [];
 
   worksheet.getRow(1).eachCell((cell, colNumber) => {
@@ -31,7 +31,7 @@ const hasAnyHeader = (headers: string[], candidates: string[]) => {
   return candidates.some((c) => set.has(normalizeHeader(c)));
 };
 
-const pickWorksheet = (workbook: ExcelJS.Workbook) => {
+export const pickWorksheet = (workbook: ExcelJS.Workbook) => {
   const worksheets = workbook.worksheets;
   if (worksheets.length === 0) return null;
 
@@ -61,7 +61,7 @@ export const findTalkDealWorksheet = (workbook: ExcelJS.Workbook, fileName: stri
   return sheet;
 };
 
-const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excludedKeys?: Set<string>) => {
+export const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excludedKeys?: Set<string>) => {
   const rows: TExcelRow[] = [];
   const rowNumbers: number[] = [];
 
@@ -82,8 +82,11 @@ const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excl
   return { rows, rowNumbers };
 };
 
+export const findCancellationWorksheet = (workbook: ExcelJS.Workbook) =>
+  workbook.worksheets.find((item) => item.name.normalize("NFC") === "취소");
+
 export const getTalkDealCancelledKeys = (workbook: ExcelJS.Workbook) => {
-  const sheet = workbook.worksheets.find((item) => item.name.normalize("NFC") === "취소");
+  const sheet = findCancellationWorksheet(workbook);
   if (!sheet) return new Set<string>();
   const { rows } = readWorksheetRows(sheet, readHeaders(sheet));
   return new Set(rows.map(getOriginalOrderKey).filter(Boolean));

@@ -3,6 +3,8 @@ import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/x
 
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PACKAGE_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+const CONTENT_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
 
 export type TCellPatch = {
   address: string;
@@ -12,7 +14,7 @@ export type TCellPatch = {
   styleFrom?: string;
 };
 
-export type TSheetPatch = { name: string; cells: TCellPatch[] };
+export type TSheetPatch = { name: string; cells: TCellPatch[]; removeRows?: number[] };
 
 const parse = (xml: string) => new DOMParser({
   onError: (level, message) => {
@@ -85,7 +87,7 @@ const removeHeaderRow = (document: Document) => {
 export const patchOriginalWorkbook = async (
   buffer: ArrayBuffer,
   patches: TSheetPatch[],
-  options: { headerSheetName?: string; moveHeaderSheetToFront?: boolean } = {},
+  options: { headerSheetName?: string; moveHeaderSheetToFront?: boolean; addSheetName?: string } = {},
 ) => {
   const zip = await JSZip.loadAsync(buffer);
   const serializer = new XMLSerializer();
@@ -96,6 +98,39 @@ export const patchOriginalWorkbook = async (
   const sheets = Array.from(workbook.getElementsByTagNameNS(NS, "sheet"));
   const sheetParts = new Map(sheets
     .map((sheet) => [sheet.getAttribute("name"), targets.get(sheet.getAttributeNS(REL_NS, "id"))]));
+  if (options.addSheetName && !sheetParts.has(options.addSheetName)) {
+    let id = 1;
+    while (targets.has(`rId${id}`)) id += 1;
+    const relationshipId = `rId${id}`;
+    const sheetId = Math.max(0, ...sheets.map((sheet) => Number(sheet.getAttribute("sheetId")))) + 1;
+    let partNumber = sheetId;
+    while (zip.file(`xl/worksheets/sheet${partNumber}.xml`)) partNumber += 1;
+    const target = `worksheets/sheet${partNumber}.xml`;
+    const part = `xl/${target}`;
+
+    const sheet = workbook.createElementNS(NS, "sheet");
+    sheet.setAttribute("name", options.addSheetName);
+    sheet.setAttribute("sheetId", String(sheetId));
+    sheet.setAttributeNS(REL_NS, "r:id", relationshipId);
+    workbook.getElementsByTagNameNS(NS, "sheets")[0].appendChild(sheet);
+    sheetParts.set(options.addSheetName, part);
+
+    const relation = relationships.createElementNS(PACKAGE_REL_NS, "Relationship");
+    relation.setAttribute("Id", relationshipId);
+    relation.setAttribute("Type", `${REL_NS}/worksheet`);
+    relation.setAttribute("Target", target);
+    relationships.documentElement?.appendChild(relation);
+    zip.file("xl/_rels/workbook.xml.rels", serializer.serializeToString(relationships));
+
+    const content = parse(await requirePart(zip, "[Content_Types].xml"));
+    const override = content.createElementNS(CONTENT_NS, "Override");
+    override.setAttribute("PartName", `/${part}`);
+    override.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml");
+    content.documentElement?.appendChild(override);
+    zip.file("[Content_Types].xml", serializer.serializeToString(content));
+    zip.file(part, `<worksheet xmlns="${NS}"><sheetData/></worksheet>`);
+    zip.file("xl/workbook.xml", serializer.serializeToString(workbook));
+  }
   const styles = parse(await requirePart(zip, "xl/styles.xml"));
   const fills = styles.getElementsByTagNameNS(NS, "fills")[0];
   const cellXfs = styles.getElementsByTagNameNS(NS, "cellXfs")[0];
@@ -142,7 +177,7 @@ export const patchOriginalWorkbook = async (
   };
 
   for (const patch of patches) {
-    if (patch.cells.length === 0) continue;
+    if (patch.cells.length === 0 && !patch.removeRows?.length) continue;
     const path = sheetParts.get(patch.name);
     if (!path) throw new Error(`원본 시트를 찾지 못했습니다: ${patch.name}`);
     const document: Document = parse(await requirePart(zip, path));
@@ -154,6 +189,12 @@ export const patchOriginalWorkbook = async (
     const originalStyleIds = new Map(Array.from(cellMap, ([address, cell]) => [address, cell.getAttribute("s")]));
     let maxRow = 1;
     let maxColumn = 1;
+
+    // 다른 주문의 셀 주소와 기존 수식 및 표 참조는 그대로 둔다.
+    for (const rowNumber of patch.removeRows ?? []) {
+      const row = rowMap.get(rowNumber);
+      if (row) sheetData.removeChild(row);
+    }
 
     for (const cellPatch of patch.cells) {
       const rowNumber = Number(cellPatch.address.match(/\d+$/)?.[0]);
