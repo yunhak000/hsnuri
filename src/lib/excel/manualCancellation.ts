@@ -3,7 +3,10 @@ import { ORIGINAL_ORDER_KEY_COLS, RECIPIENT_ADDRESS_HEADERS, RECIPIENT_NAME_HEAD
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
-type TOrderSelection = { source: string; orderKey: string };
+export type TCancellationSelection = { source: string; orderKey: string; rowNumber?: number };
+type TCancellationOrder = TCancellationSelection & {
+  rows: ReturnType<typeof getCancellationOrderDetails>[];
+};
 
 const buyerHeaders = ["주문자명", "주문자성명", "주문자", "구매자명", "구매자"] as const;
 const recipientHeaders = [...RECIPIENT_NAME_HEADERS, "수령인명", "받는분이름", "수취인성명"];
@@ -21,13 +24,15 @@ export const getCancellationOrderDetails = (row: TOriginalRow) => ({
 export const findCancellationOrders = (jobs: TWorkspace["jobs"], query: string) => {
   const term = normalizeHeader(query).toLowerCase();
   if (!term) return [];
-  const results: Array<TOrderSelection & { rows: ReturnType<typeof getCancellationOrderDetails>[] }> = [];
+  const results: TCancellationOrder[] = [];
   for (const [source, job] of Object.entries(jobs)) {
-    const orders = new Map<string, { matches: boolean; rows: ReturnType<typeof getCancellationOrderDetails>[] }>();
-    for (const row of job.originalRows) {
-      const key = getOriginalOrderKey(row);
-      if (!key) continue;
-      const order = orders.get(key) ?? { matches: false, rows: [] };
+    const orders = new Map<string | number, TCancellationOrder & { matches: boolean }>();
+    for (const [index, row] of job.originalRows.entries()) {
+      const orderKey = getOriginalOrderKey(row);
+      const rowNumber = job.originalRowNumbers?.[index];
+      const key = orderKey || rowNumber;
+      if (key === undefined) continue;
+      const order = orders.get(key) ?? { source, orderKey, rowNumber, matches: false, rows: [] };
       const details = getCancellationOrderDetails(row);
       order.rows.push(details);
       const { recipient, buyer, address } = details;
@@ -36,19 +41,20 @@ export const findCancellationOrders = (jobs: TWorkspace["jobs"], query: string) 
         || Object.entries(row).some(([header, value]) => orderNumberHeaders.has(normalizeHeader(header)) && exact(value));
       orders.set(key, order);
     }
-    for (const [orderKey, order] of orders) {
-      if (order.matches) results.push({ source, orderKey, rows: order.rows });
+    for (const { matches, ...order } of orders.values()) {
+      if (matches) results.push(order);
     }
   }
   return results;
 };
 
 export const excludeManualCancelledRows = (job: TJobState): TJobState => {
-  if (!job.manualCancelledOrderKeys?.length) return job;
   const keys = new Set(job.manualCancelledOrderKeys);
+  const cancelledRows = new Set(job.manualCancelledRowNumbers);
+  if (!keys.size && !cancelledRows.size) return job;
   const rowNumbers = job.originalRowNumbers;
   const retained = job.originalRows.map((row, index) => ({ row, index }))
-    .filter(({ row }) => !keys.has(getOriginalOrderKey(row)));
+    .filter(({ row, index }) => !keys.has(getOriginalOrderKey(row)) && !cancelledRows.has(rowNumbers?.[index] ?? -1));
   return {
     ...job,
     originalRows: retained.map(({ row }) => row),
@@ -56,14 +62,27 @@ export const excludeManualCancelledRows = (job: TJobState): TJobState => {
   };
 };
 
-export const cancelOriginalOrders = (workspace: TWorkspace, selections: TOrderSelection[]): TWorkspace => {
+export const countManualCancellations = (job: TJobState) =>
+  (job.manualCancelledOrderKeys?.length ?? 0) + (job.manualCancelledRowNumbers?.length ?? 0);
+
+export const cancelOriginalOrders = (workspace: TWorkspace, selections: TCancellationSelection[]): TWorkspace => {
   const jobs = { ...workspace.jobs };
   for (const [source, job] of Object.entries(jobs)) {
-    const requested = new Set(selections.filter((item) => item.source === source).map((item) => item.orderKey));
-    if (!requested.size) continue;
-    const existing = job.originalRows.map(getOriginalOrderKey).filter((key) => key && requested.has(key));
-    const keys = new Set([...(job.manualCancelledOrderKeys ?? []), ...existing]);
-    jobs[source] = excludeManualCancelledRows({ ...job, manualCancelledOrderKeys: [...keys] });
+    const requested = selections.filter((item) => item.source === source);
+    if (!requested.length) continue;
+    const requestedKeys = new Set(requested.map((item) => item.orderKey).filter(Boolean));
+    const requestedRows = new Set(requested.filter((item) => !item.orderKey).map((item) => item.rowNumber));
+    const keys = new Set(job.manualCancelledOrderKeys);
+    const rowNumbers = new Set(job.manualCancelledRowNumbers);
+    job.originalRows.forEach((row, index) => {
+      const key = getOriginalOrderKey(row);
+      const rowNumber = job.originalRowNumbers?.[index];
+      if (requestedKeys.has(key)) keys.add(key);
+      if (!key && rowNumber !== undefined && requestedRows.has(rowNumber)) {
+        rowNumbers.add(rowNumber);
+      }
+    });
+    jobs[source] = excludeManualCancelledRows({ ...job, manualCancelledOrderKeys: [...keys], manualCancelledRowNumbers: [...rowNumbers] });
   }
   return { ...workspace, jobs };
 };

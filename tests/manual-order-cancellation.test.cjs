@@ -74,7 +74,7 @@ const readDownload = async (buffer) => {
 const downloadFinal = async (job, replies = job.replyTrackingByOrder) => {
   await downloadOriginalWithTracking(
     job.originalHeaders, job.originalRows, job.originalFileName, job.originalWorkbookBuffer,
-    replies, job.suplinSheetName, job.manualCancelledOrderKeys,
+    replies, job.suplinSheetName, job.manualCancelledOrderKeys, job.manualCancelledRowNumbers,
   );
   return readDownload(await downloads.pop().blob.arrayBuffer());
 };
@@ -122,6 +122,24 @@ test("final download creates the cancellation worksheet and removes confirmed ro
   assert.deepEqual(sheet.getRow(1).values.slice(1), headers);
   assert.deepEqual([sheet.getCell("A2").text, sheet.getCell("A3").text], ["B", "B"]);
   assert.equal(sheet.getCell("F2").text, "");
+});
+
+test("a row without an order key can be cancelled by name without removing other keyless rows", async () => {
+  const original = makeOriginal("전체 주문");
+  const keyless = ["", "주문번호 없는 상품", "", "키없음", "서울시 확인길", ""];
+  original.getWorksheet("전체 주문").addRows([keyless, ["", "다른 상품", "", "다른이름", "서울시 확인길", ""]]);
+  original.getWorksheet("품목별").addRow(keyless);
+  const workspace = await makeWorkspace([[original, "일반.xlsx"]]);
+  const [selection] = findCancellationOrders(workspace.jobs, "키없음");
+  assert.equal(selection.orderKey, "");
+  assert.equal(selection.rowNumber, 5);
+  const job = cancelOriginalOrders(workspace, [selection]).jobs["original-1"];
+  assert.deepEqual(job.originalRowNumbers, [2, 3, 4, 6]);
+  const result = await downloadFinal(job);
+  assert.equal(result.getWorksheet("전체 주문").getCell("B5").text, "");
+  assert.equal(result.getWorksheet("전체 주문").getCell("B6").text, "다른 상품");
+  assert.equal(result.getWorksheet("품목별").getCell("B4").text, keyless[1]);
+  assert.equal(result.getWorksheet("취소").getCell("B2").text, keyless[1]);
 });
 
 test("Talk Deal restoration preserves manual cancellations and final export appends to the existing cancellation sheet", async () => {

@@ -303,6 +303,7 @@ export const downloadOriginalWithTracking = async (
   replyTrackingByOrder?: Record<string, string[]>,
   suplinSheetName?: string,
   manualCancelledOrderKeys: string[] = [],
+  manualCancelledRowNumbers: number[] = [],
 ) => {
   if (!originalWorkbookBuffer) {
     throw new Error("원본 파일이 저장되어 있지 않습니다. 원본 서식을 보존하려면 1단계에서 파일을 다시 업로드해 주세요.");
@@ -334,9 +335,9 @@ export const downloadOriginalWithTracking = async (
   }
   const patches = fillTrackingInWorksheets(worksheets, headers, shipmentRows, shipmentReplies);
   let addSheetName: string | undefined;
-  if (manualKeys.size) {
+  if (manualKeys.size || manualCancelledRowNumbers.length) {
     const orderSheet = headerSheet ?? legacySheet ?? findSuplinWorksheet(workbook) ?? pickWorksheet(workbook);
-    if (orderSheet) addSheetName = addCancellationPatches(workbook, orderSheet, manualKeys, patches);
+    if (orderSheet) addSheetName = addCancellationPatches(workbook, orderSheet, manualKeys, new Set(manualCancelledRowNumbers), patches);
   }
   const firstHeaders: string[] = [];
   const firstSheet = workbook.worksheets[0];

@@ -8,11 +8,13 @@ export const addCancellationPatches = (
   workbook: ExcelJS.Workbook,
   orderSheet: ExcelJS.Worksheet,
   cancelledKeys: Set<string>,
+  cancelledRowNumbers: Set<number>,
   patches: TSheetPatch[],
 ) => {
   const sourceHeaders = readHeaders(orderSheet);
-  const cancelledRows = readWorksheetRows(orderSheet, sourceHeaders).rows
-    .filter((row) => cancelledKeys.has(getOriginalOrderKey(row)));
+  const source = readWorksheetRows(orderSheet, sourceHeaders);
+  const cancelledRows = source.rows.filter((row, index) =>
+    cancelledKeys.has(getOriginalOrderKey(row)) || cancelledRowNumbers.has(source.rowNumbers[index]));
   if (!cancelledRows.length) return undefined;
 
   const existing = findCancellationWorksheet(workbook);
@@ -21,7 +23,8 @@ export const addCancellationPatches = (
   for (const sheet of workbook.worksheets) {
     if (sheet === target) continue;
     const { rows, rowNumbers } = readWorksheetRows(sheet, readHeaders(sheet));
-    const removeRows = rowNumbers.filter((_, index) => cancelledKeys.has(getOriginalOrderKey(rows[index])));
+    const removeRows = rowNumbers.filter((rowNumber, index) => cancelledKeys.has(getOriginalOrderKey(rows[index]))
+      || (sheet === orderSheet && cancelledRowNumbers.has(rowNumber)));
     if (!removeRows.length) continue;
     const patch = bySheet.get(sheet.name);
     if (patch) patch.removeRows = removeRows;

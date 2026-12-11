@@ -27,6 +27,7 @@ export type TJobState = {
   originalWorkbookBuffer?: ArrayBuffer;
   suplinSheetName?: string;
   manualCancelledOrderKeys?: string[];
+  manualCancelledRowNumbers?: number[];
   replyTrackingByOrder?: Record<string, string[]>;
 
   // “품목명 단순 집계” 결과를 캐시(선택)

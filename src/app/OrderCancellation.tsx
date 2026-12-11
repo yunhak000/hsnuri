@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import type { TWorkspace } from "@/lib/db";
-import { findCancellationOrders } from "@/lib/excel/manualCancellation";
+import { findCancellationOrders, type TCancellationSelection } from "@/lib/excel/manualCancellation";
 
 type TProps = {
   jobs: TWorkspace["jobs"];
   disabled: boolean;
   sourceLabel: (source: string) => string;
   onPendingChange: (pending: boolean) => void;
-  onConfirm: (orders: Array<{ source: string; orderKey: string }>) => Promise<boolean>;
+  onConfirm: (orders: TCancellationSelection[]) => Promise<boolean>;
 };
 
 export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange, onConfirm }: TProps) {
@@ -52,13 +52,13 @@ export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange
       {results.length > 0 && (
         <>
           <div className="max-h-80 space-y-2 overflow-y-auto">
-            {results.map(({ source, orderKey, rows }, index) => (
-              <label key={JSON.stringify([source, orderKey])} className="flex gap-3 rounded-xl border border-[#e5e8eb] p-3">
+            {results.map(({ source, orderKey, rowNumber, rows }, index) => (
+              <label key={JSON.stringify([source, orderKey || rowNumber])} className="flex gap-3 rounded-xl border border-[#e5e8eb] p-3">
                 <input type="checkbox" checked={selected.includes(index)} disabled={disabled}
                   className="mt-1 size-4 shrink-0 accent-primary"
                   onChange={(event) => updateSelection(event.target.checked ? [...selected, index] : selected.filter((item) => item !== index))} />
                 <span className="min-w-0 break-words text-sm">
-                  <span className="block font-bold text-[#191f28]">{orderKey} · {sourceLabel(source)}</span>
+                  <span className="block font-bold text-[#191f28]">{orderKey || `원본 ${rowNumber}행 (주문번호 없음)`} · {sourceLabel(source)}</span>
                   <span className="block text-xs text-[#6b7684]">{jobs[source].originalFileName}</span>
                   {rows.map((row, rowIndex) => (
                     <span className="mt-1 block text-[#4e5968]" key={rowIndex}>

@@ -28,7 +28,7 @@ import {
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
 import { OrderCancellation } from "./OrderCancellation";
-import { cancelOriginalOrders } from "@/lib/excel/manualCancellation";
+import { cancelOriginalOrders, countManualCancellations, type TCancellationSelection } from "@/lib/excel/manualCancellation";
 
 // 재배포
 
@@ -203,7 +203,7 @@ export default function HomePage() {
 
   // ✅ 각 단계 완료 여부 (= 다음 단계로 넘어갈 수 있는 조건)
   const hasShipmentRows = sourceEntries.some(([, item]) => item.originalRows.length > 0);
-  const allOrdersCancelled = !hasShipmentRows && sourceEntries.some(([, item]) => item.manualCancelledOrderKeys?.length);
+  const allOrdersCancelled = !hasShipmentRows && sourceEntries.some(([, item]) => countManualCancellations(item) > 0);
   const step1Done = hasShipmentRows || allOrdersCancelled;
   const step3Done = !!localResult;
 
@@ -289,7 +289,7 @@ export default function HomePage() {
     }
   };
 
-  const onConfirmCancellation = async (orders: Array<{ source: string; orderKey: string }>) => {
+  const onConfirmCancellation = async (orders: TCancellationSelection[]) => {
     if (hasReplies || loading.on || restoring) return false;
     try {
       setError("");
@@ -436,6 +436,7 @@ export default function HomePage() {
         job.replyTrackingByOrder,
         job.suplinSheetName,
         job.manualCancelledOrderKeys,
+        job.manualCancelledRowNumbers,
       );
     } catch (e: unknown) {
       setError(getErrorMessage(e) || "최종 엑셀 생성 중 오류가 발생했습니다.");
@@ -572,7 +573,7 @@ export default function HomePage() {
                   <p className={ui.listTitle}>{originalLabel(source)}</p>
                   <p className="break-all text-[13px] text-[#6b7684]">{sourceJob.originalFileName}</p>
                   <p className={ui.hint}>{sourceJob.originalRows.length.toLocaleString()}행 · 업로드 완료
-                    {sourceJob.manualCancelledOrderKeys?.length ? ` · 출고 취소 ${sourceJob.manualCancelledOrderKeys.length}건` : ""}
+                    {countManualCancellations(sourceJob) > 0 && ` · 출고 취소 ${countManualCancellations(sourceJob)}건`}
                   </p>
                 </div>
               ))}
