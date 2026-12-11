@@ -1,11 +1,12 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
-import { CJ_UPLOAD_HEADERS, ORIGINAL_ITEM_COL, ORIGINAL_ORDER_KEY_COLS, RECIPIENT_ADDRESS_HEADERS } from "@/lib/constants/excel";
+import { CJ_UPLOAD_HEADERS, ORIGINAL_ITEM_COL, ORIGINAL_ORDER_KEY_COLS, RECIPIENT_ADDRESS_HEADERS, RECIPIENT_NAME_HEADERS } from "@/lib/constants/excel";
 import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
+import { isTalkDealFile } from "./read";
 
 type TRow = Record<string, unknown>;
 
@@ -45,7 +46,7 @@ const sanitizeFileName = (name: string, fallback: string) => {
  */
 const CJ_VALUE_MAP: Record<string, readonly string[]> = {
   // ===== 받는분(수취인) =====
-  받는분성명: ["받는분성명", "수취인명", "수령인", "수취인"],
+  받는분성명: RECIPIENT_NAME_HEADERS,
   받는분전화번호: ["받는분전화번호", "수취인전화번호1", "수취인전화번호2", "수취인휴대폰", "수취인연락처"],
   받는분우편번호: ["받는분우편번호", "수취인우편번호(2)", "수취인우편번호"],
   받는분주소: RECIPIENT_ADDRESS_HEADERS,
@@ -85,8 +86,14 @@ const CJ_VALUE_MAP: Record<string, readonly string[]> = {
  * ✅ CJ 업로드용 그룹 생성
  * ===============================
  */
-export const buildCjGroupedRows = (originalHeaders: string[], originalRows: TRow[]) => {
+export const buildCjGroupedRows = (
+  originalHeaders: string[],
+  originalRows: TRow[],
+  source?: { originalFileName: string; suplinSheetName?: string },
+) => {
   const groups = new Map<string, TRow[]>();
+  const withOption = source && (source.suplinSheetName || source.originalFileName.includes("수플린")
+    || isTalkDealFile(source.originalFileName));
 
   for (const row of originalRows) {
     // 분류 우선순위: 상품약어 -> 상품명 -> 품목명
@@ -115,9 +122,11 @@ export const buildCjGroupedRows = (originalHeaders: string[], originalRows: TRow
         continue;
       }
 
-      // 기존 주문서는 원본엑셀상품명 → 품목명, 사방넷 양식은 상품명 사용
       if (normalized === normalizeHeader("품목명")) {
-        out[cjHeader] = pickColumnText(row, CJ_VALUE_MAP["품목명"]);
+        const standardName = pickColumnText(row, CJ_VALUE_MAP["품목명"]);
+        const product = withOption ? pickColumnText(row, ["상품명"]) || standardName : standardName;
+        const option = withOption ? pickColumnText(row, ["옵션", "상품옵션", "옵션명"]) : "";
+        out[cjHeader] = [product, option].filter(Boolean).join(" / ");
         continue;
       }
 

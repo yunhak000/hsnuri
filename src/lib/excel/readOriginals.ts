@@ -3,6 +3,7 @@ import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { fingerprintFile, isSameFingerprint } from "@/lib/utils/hash";
 import { isTalkDealFile, readExcelFile, readOriginalWorkbook } from "./read";
+import { excludeManualCancelledRows } from "./manualCancellation";
 
 export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<TWorkspace> => {
   const jobs = { ...workspace.jobs };
@@ -12,7 +13,7 @@ export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<T
       throw new Error(`${job.originalFileName}: 저장된 원본 파일이 없습니다. 1단계에서 다시 업로드해 주세요.`);
     }
     const { headers, rows, rowNumbers } = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
-    jobs[source] = { ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers };
+    jobs[source] = excludeManualCancelledRows({ ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers });
   }
   return { ...workspace, jobs };
 };

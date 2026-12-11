@@ -9,7 +9,8 @@ import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
 import { patchOriginalWorkbook, type TCellPatch, type TSheetPatch } from "@/lib/excel/patchOriginalWorkbook";
 import { isSabangnetHeaders } from "@/lib/excel/orderFormat";
-import { findSuplinWorksheet, findTalkDealWorksheet, getTalkDealCancelledKeys, isTalkDealFile } from "@/lib/excel/read";
+import { findSuplinWorksheet, findTalkDealWorksheet, getTalkDealCancelledKeys, isTalkDealFile, pickWorksheet } from "@/lib/excel/read";
+import { addCancellationPatches } from "./cancellationWorkbook";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
@@ -301,6 +302,7 @@ export const downloadOriginalWithTracking = async (
   originalWorkbookBuffer?: ArrayBuffer,
   replyTrackingByOrder?: Record<string, string[]>,
   suplinSheetName?: string,
+  manualCancelledOrderKeys: string[] = [],
 ) => {
   if (!originalWorkbookBuffer) {
     throw new Error("원본 파일이 저장되어 있지 않습니다. 원본 서식을 보존하려면 1단계에서 파일을 다시 업로드해 주세요.");
@@ -321,14 +323,21 @@ export const downloadOriginalWithTracking = async (
   const worksheets = legacySheet ? [legacySheet] : workbook.worksheets;
   let shipmentRows = rows;
   let shipmentReplies = replyTrackingByOrder;
-  if (isTalkDeal) {
-    const cancelledKeys = getTalkDealCancelledKeys(workbook);
+  const manualKeys = new Set(manualCancelledOrderKeys);
+  if (isTalkDeal || manualKeys.size > 0) {
+    const cancelledKeys = isTalkDeal ? getTalkDealCancelledKeys(workbook) : new Set<string>();
+    for (const key of manualKeys) cancelledKeys.add(key);
     shipmentRows = rows.filter((row) => !cancelledKeys.has(getOriginalOrderKey(row)));
     const shipmentKeys = new Set(shipmentRows.map(getOriginalOrderKey).filter(Boolean));
     shipmentReplies = Object.fromEntries(Object.entries(replyTrackingByOrder ?? {})
       .filter(([key]) => shipmentKeys.has(key)));
   }
   const patches = fillTrackingInWorksheets(worksheets, headers, shipmentRows, shipmentReplies);
+  let addSheetName: string | undefined;
+  if (manualKeys.size) {
+    const orderSheet = headerSheet ?? legacySheet ?? findSuplinWorksheet(workbook) ?? pickWorksheet(workbook);
+    if (orderSheet) addSheetName = addCancellationPatches(workbook, orderSheet, manualKeys, patches);
+  }
   const firstHeaders: string[] = [];
   const firstSheet = workbook.worksheets[0];
   if (!headerSheet && worksheets[0] === firstSheet) {
@@ -337,6 +346,7 @@ export const downloadOriginalWithTracking = async (
   const buffer = await patchOriginalWorkbook(originalWorkbookBuffer, patches, {
     headerSheetName: headerSheet?.name ?? (isSabangnetHeaders(firstHeaders) ? firstSheet?.name : undefined),
     moveHeaderSheetToFront: Boolean(headerSheet),
+    addSheetName,
   });
   saveAs(new Blob([buffer]), makeFinalOriginalFileName(originalFileName, headers, shipmentRows));
 };
