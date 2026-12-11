@@ -9,7 +9,7 @@ import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
 import { patchOriginalWorkbook, type TCellPatch, type TSheetPatch } from "@/lib/excel/patchOriginalWorkbook";
 import { isSabangnetHeaders } from "@/lib/excel/orderFormat";
-import { findSuplinWorksheet } from "@/lib/excel/read";
+import { findSuplinWorksheet, findTalkDealWorksheet, getTalkDealCancelledKeys, isTalkDealFile } from "@/lib/excel/read";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
@@ -307,27 +307,38 @@ export const downloadOriginalWithTracking = async (
   }
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(originalWorkbookBuffer);
-  const isSuplinFile = originalFileName.includes("수플린");
+  const isTalkDeal = isTalkDealFile(originalFileName);
+  const isSuplinFile = !isTalkDeal && originalFileName.includes("수플린");
   const suplinSheet = isSuplinFile ? findSuplinWorksheet(workbook) : undefined;
   if (isSuplinFile && !suplinSheet) {
     throw new Error(`${originalFileName}: 이름에 '수플린'이 들어간 시트를 찾지 못했습니다.`);
   }
-  const legacySheet = !isSuplinFile && suplinSheetName ? workbook.getWorksheet(suplinSheetName) : undefined;
-  if (!isSuplinFile && suplinSheetName && !legacySheet) {
+  const headerSheet = isTalkDeal ? findTalkDealWorksheet(workbook, originalFileName) : suplinSheet;
+  const legacySheet = !headerSheet && suplinSheetName ? workbook.getWorksheet(suplinSheetName) : undefined;
+  if (!headerSheet && suplinSheetName && !legacySheet) {
     throw new Error(`${originalFileName}: '${suplinSheetName}' 시트를 찾지 못했습니다.`);
   }
   const worksheets = legacySheet ? [legacySheet] : workbook.worksheets;
-  const patches = fillTrackingInWorksheets(worksheets, headers, rows, replyTrackingByOrder);
+  let shipmentRows = rows;
+  let shipmentReplies = replyTrackingByOrder;
+  if (isTalkDeal) {
+    const cancelledKeys = getTalkDealCancelledKeys(workbook);
+    shipmentRows = rows.filter((row) => !cancelledKeys.has(getOriginalOrderKey(row)));
+    const shipmentKeys = new Set(shipmentRows.map(getOriginalOrderKey).filter(Boolean));
+    shipmentReplies = Object.fromEntries(Object.entries(replyTrackingByOrder ?? {})
+      .filter(([key]) => shipmentKeys.has(key)));
+  }
+  const patches = fillTrackingInWorksheets(worksheets, headers, shipmentRows, shipmentReplies);
   const firstHeaders: string[] = [];
   const firstSheet = workbook.worksheets[0];
-  if (!suplinSheet && worksheets[0] === firstSheet) {
+  if (!headerSheet && worksheets[0] === firstSheet) {
     firstSheet?.getRow(1).eachCell((cell) => firstHeaders.push(toText(cell.value)));
   }
   const buffer = await patchOriginalWorkbook(originalWorkbookBuffer, patches, {
-    headerSheetName: suplinSheet?.name ?? (isSabangnetHeaders(firstHeaders) ? firstSheet?.name : undefined),
-    moveHeaderSheetToFront: Boolean(suplinSheet),
+    headerSheetName: headerSheet?.name ?? (isSabangnetHeaders(firstHeaders) ? firstSheet?.name : undefined),
+    moveHeaderSheetToFront: Boolean(headerSheet),
   });
-  saveAs(new Blob([buffer]), makeFinalOriginalFileName(originalFileName, headers, rows));
+  saveAs(new Blob([buffer]), makeFinalOriginalFileName(originalFileName, headers, shipmentRows));
 };
 
 export const downloadUnmatchedExcel = async (

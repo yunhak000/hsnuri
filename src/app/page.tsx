@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { readOriginalFiles } from "@/lib/excel/readOriginals";
+import { readOriginalFiles, restoreTalkDealOriginals } from "@/lib/excel/readOriginals";
 import {
   buildAggregateRows,
   type TAggregateRow,
@@ -181,7 +181,7 @@ export default function HomePage() {
   useEffect(() => {
     (async () => {
       try {
-        let saved = await loadWorkspace();
+        let saved = await restoreTalkDealOriginals(await loadWorkspace());
         if (saved.result || Object.keys(saved.replyTrackingByOrder).length > 0) {
           saved = matchWorkspace(saved, new Map());
           await saveWorkspace(saved);

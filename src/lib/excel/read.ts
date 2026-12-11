@@ -4,6 +4,7 @@ import {
   ORIGINAL_ORDER_KEY_COLS,
 } from "@/lib/constants/excel";
 import { normalizeHeader } from "@/lib/utils/normalize";
+import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
 export type TExcelRow = Record<string, unknown>;
 
@@ -49,22 +50,18 @@ export const findSuplinWorksheet = (workbook: ExcelJS.Workbook) =>
   workbook.getWorksheet("수플린")
   ?? workbook.worksheets.find((sheet) => sheet.name.includes("수플린"));
 
-export const readExcelFile = async (file: File): Promise<TReadExcelResult> => {
-  const buffer = await file.arrayBuffer();
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+export const isTalkDealFile = (fileName: string) => /_톡딜\.xlsx$/iu.test(fileName.normalize("NFC"));
 
-  const suplinSheet = findSuplinWorksheet(workbook);
-  if (!suplinSheet && file.name.includes("수플린")) {
-    throw new Error(`${file.name}: 이름에 '수플린'이 들어간 시트를 찾지 못했습니다.`);
+export const findTalkDealWorksheet = (workbook: ExcelJS.Workbook, fileName: string) => {
+  const sheet = workbook.worksheets.find((item) =>
+    item.name.normalize("NFC").includes("주문서확인처리_원우_발주양식"));
+  if (!sheet) {
+    throw new Error(`${fileName}: 이름에 '주문서확인처리_원우_발주양식'이 들어간 시트를 찾지 못했습니다.`);
   }
-  const worksheet = suplinSheet ?? pickWorksheet(workbook);
-  if (!worksheet) {
-    throw new Error("엑셀 시트를 찾을 수 없습니다.");
-  }
+  return sheet;
+};
 
-  const headers = readHeaders(worksheet);
-
+const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excludedKeys?: Set<string>) => {
   const rows: TExcelRow[] = [];
   const rowNumbers: number[] = [];
 
@@ -78,15 +75,43 @@ export const readExcelFile = async (file: File): Promise<TReadExcelResult> => {
       rowData[header] = cellValue ?? "";
     });
 
+    if (excludedKeys?.has(getOriginalOrderKey(rowData))) return;
     rows.push(rowData);
     rowNumbers.push(rowNumber);
   });
+  return { rows, rowNumbers };
+};
 
+export const getTalkDealCancelledKeys = (workbook: ExcelJS.Workbook) => {
+  const sheet = workbook.worksheets.find((item) => item.name.normalize("NFC") === "취소");
+  if (!sheet) return new Set<string>();
+  const { rows } = readWorksheetRows(sheet, readHeaders(sheet));
+  return new Set(rows.map(getOriginalOrderKey).filter(Boolean));
+};
+
+export const readOriginalWorkbook = async (fileName: string, buffer: ArrayBuffer): Promise<TReadExcelResult> => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+
+  const isTalkDeal = isTalkDealFile(fileName);
+  const suplinSheet = isTalkDeal ? undefined : findSuplinWorksheet(workbook);
+  if (!isTalkDeal && !suplinSheet && fileName.includes("수플린")) {
+    throw new Error(`${fileName}: 이름에 '수플린'이 들어간 시트를 찾지 못했습니다.`);
+  }
+  const worksheet = isTalkDeal ? findTalkDealWorksheet(workbook, fileName) : suplinSheet ?? pickWorksheet(workbook);
+  if (!worksheet) {
+    throw new Error("엑셀 시트를 찾을 수 없습니다.");
+  }
+
+  const headers = readHeaders(worksheet);
+  const excludedKeys = isTalkDeal ? getTalkDealCancelledKeys(workbook) : undefined;
   return {
     headers,
-    rows,
-    rowNumbers,
+    ...readWorksheetRows(worksheet, headers, excludedKeys),
     originalWorkbookBuffer: buffer,
     suplinSheetName: suplinSheet?.name,
   };
 };
+
+export const readExcelFile = async (file: File): Promise<TReadExcelResult> =>
+  readOriginalWorkbook(file.name, await file.arrayBuffer());
