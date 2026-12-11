@@ -26,6 +26,8 @@ import {
   type TFileFingerprint,
 } from "@/lib/utils/hash";
 import { getShipmentSummary } from "@/lib/excel/shipmentSummary";
+import { buildDeliveryOrder } from "@/lib/excel/deliveryOrder";
+import { downloadDeliveryOrder } from "@/lib/excel/writeDeliveryOrder";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
 import { OrderCancellation } from "./OrderCancellation";
 import { cancelOriginalOrders, countManualCancellations, type TCancellationSelection } from "@/lib/excel/manualCancellation";
@@ -53,7 +55,7 @@ const getErrorMessage = (e: unknown) => {
 
 const STEP_META: Array<{ n: TStep; label: string; desc: string }> = [
   { n: 1, label: "원본 업로드", desc: "당일 출고 원본 엑셀을 올려주세요" },
-  { n: 2, label: "산출물 생성", desc: "품목별 집계를 확인하고 CJ 파일을 받아주세요" },
+  { n: 2, label: "산출물 생성", desc: "품목별 집계를 확인하고 CJ 파일과 택배 발주양식을 받아주세요" },
   { n: 3, label: "회신 업로드", desc: "CJ 운송장 회신 파일을 올려주세요" },
   { n: 4, label: "최종 다운로드", desc: "운송장이 반영된 결과를 받아주세요" },
 ];
@@ -111,6 +113,8 @@ export default function HomePage() {
   // ✅ 2단계: CJ 산출물 다운로드 완료 안내
   const [step2Done, setStep2Done] = useState<boolean>(false);
   const [aggregateCopied, setAggregateCopied] = useState(false);
+  const [newDeliveryItems, setNewDeliveryItems] = useState<string[]>([]);
+  const deliveryNoticeRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState<{ on: boolean; text: string }>({
     on: false,
     text: "",
@@ -170,6 +174,10 @@ export default function HomePage() {
 
   const setBusy = (on: boolean, text = "") => setLoading({ on, text });
 
+  useEffect(() => {
+    if (newDeliveryItems.length && step === 2) deliveryNoticeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [newDeliveryItems, step]);
+
   // ✅ 각 단계 완료 여부 (= 다음 단계로 넘어갈 수 있는 조건)
   const hasShipmentRows = sourceEntries.some(([, item]) => item.originalRows.length > 0);
   const allOrdersCancelled = !hasShipmentRows && sourceEntries.some(([, item]) => countManualCancellations(item) > 0);
@@ -202,6 +210,7 @@ export default function HomePage() {
       setWorkspace({ id: "current", jobs: {}, uploadedReplyFiles: [], replyTrackingByOrder: {} });
       setStep2Done(false);
       setAggregateCopied(false);
+      setNewDeliveryItems([]);
       setPendingCancellation(false);
       setStep(1);
       setError("");
@@ -230,6 +239,7 @@ export default function HomePage() {
       await saveWorkspace(next);
       setWorkspace(next);
       setActiveSource(sources[0]);
+      setNewDeliveryItems([]);
       setStep2Done(false);
       setAggregateCopied(false);
     } catch (e: unknown) {
@@ -268,6 +278,7 @@ export default function HomePage() {
       setWorkspace(next);
       setStep2Done(false);
       setAggregateCopied(false);
+      setNewDeliveryItems([]);
       return true;
     } catch (e) {
       setError(getErrorMessage(e));
@@ -322,6 +333,22 @@ export default function HomePage() {
       setError(
         getErrorMessage(e) || "CJ 통합 엑셀 생성 중 오류가 발생했습니다.",
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onDownloadDeliveryOrder = async () => {
+    try {
+      setError("");
+      setNewDeliveryItems([]);
+      setBusy(true, "택배 발주양식 생성 중...");
+      const rows = await buildDeliveryOrder(workspace.jobs);
+      await downloadDeliveryOrder(rows);
+      setNewDeliveryItems(rows.flatMap((row) => row.newItem ? [row.newItem] : []));
+      setStep2Done(true);
+    } catch (e) {
+      setError(getErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -557,6 +584,13 @@ export default function HomePage() {
           {/* Step 2 */}
           {step === 2 && (
             <>
+              {newDeliveryItems.length > 0 && (
+                <div ref={deliveryNoticeRef} role="status"
+                  className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  <p className="font-bold">⚠️ 기본 양식에 없는 신규 품목 {newDeliveryItems.length.toLocaleString("ko-KR")}건이 총계 위에 자동 추가되었습니다.</p>
+                  <p className="mt-1 break-words">{newDeliveryItems.join(", ")}</p>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2" aria-label="CJ 제출용 원본 엑셀 선택">
                 {sourceEntries.map(([source]) => (
                   <button key={source} type="button" aria-pressed={activeSource === source}
@@ -621,6 +655,17 @@ export default function HomePage() {
               </section>
 
               <div className={ui.btnRow}>
+                <button
+                  className={ui.listBtn}
+                  disabled={loading.on || restoring || !hasShipmentRows}
+                  onClick={onDownloadDeliveryOrder}
+                >
+                  <span className={ui.listIcon} aria-hidden="true">📦</span>
+                  <span className="flex-1">
+                    <span className={ui.listTitle}>택배 발주양식 (전체) 다운로드</span>
+                  </span>
+                  <span className="text-[#c4cad1]" aria-hidden="true">›</span>
+                </button>
                 <button
                   className={ui.listBtn}
                   disabled={loading.on || restoring || !job?.originalRows.length}
