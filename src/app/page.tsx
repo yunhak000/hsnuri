@@ -568,7 +568,7 @@ export default function HomePage() {
                 <div key={source} className="space-y-1 rounded-2xl bg-white p-4" role="status">
                   <p className={ui.listTitle}>{originalLabel(source)}</p>
                   <p className="break-all text-[13px] text-[#6b7684]">{sourceJob.originalFileName}</p>
-                  <p className={ui.hint}>{sourceJob.originalRows.length.toLocaleString()}행 · 업로드 완료
+                  <p className={ui.hint}>{sourceJob.originalRows.length.toLocaleString("ko-KR")}행({shipmentSummaries[source].boxes.toLocaleString("ko-KR")}박스) · 업로드 완료
                     {countManualCancellations(sourceJob) > 0 && ` · 출고 취소 ${countManualCancellations(sourceJob)}건`}
                   </p>
                 </div>
@@ -694,8 +694,7 @@ export default function HomePage() {
               </div>
 
               {allOrdersCancelled ? <p className={ui.hint}>모든 주문이 취소됐어요. 다음 단계에서 취소 시트가 포함된 엑셀을 받을 수 있어요.</p> : <p className={ui.hint}>
-                집계를 확인한 뒤 다음 단계로 넘어갈 수 있어요. 집계는
-                “상품약어 → 품목명 → 상품명” 순으로 분류해 합산합니다.
+                집계를 확인한 뒤 다음 단계로 넘어갈 수 있어요. 상품약어의 대괄호 태그는 제외하고, 품종이나 중량이 부족하면 상품명을 참고해 분류해요.
               </p>}
 
               {step2Done && (

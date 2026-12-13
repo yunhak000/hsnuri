@@ -1,9 +1,10 @@
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
-import { ORIGINAL_ITEM_COL, ORIGINAL_BOX_COL } from "@/lib/constants/excel";
+import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { extractKg } from "@/lib/utils/sort";
 import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
+import { getFruitKey, getProductGroupName } from "./productGroup";
 
 type TRow = Record<string, unknown>;
 
@@ -12,15 +13,6 @@ export type TAggregateRow = {
   totalBox: number;
   kg: number | null;
   fruitKey: string;
-};
-
-const FRUIT_KEYWORDS = ["천혜향", "한라봉", "레드향", "감귤", "황금향", "카라향", "청견", "세토카", "데코폰"];
-
-const extractFruitKey = (itemName: string) => {
-  for (const k of FRUIT_KEYWORDS) {
-    if (itemName.includes(k)) return k;
-  }
-  return itemName.split(/\s+/)[0] ?? itemName;
 };
 
 const extractCultivationKey = (itemName: string) => {
@@ -48,8 +40,7 @@ export const buildAggregateRows = (originalRows: TRow[]): TAggregateRow[] => {
   const map = new Map<string, number>();
 
   for (const row of originalRows) {
-    // 상품분류: 상품약어 -> 상품명 -> 품목명 우선순위
-    const itemName = pick(row, ["상품약어", ORIGINAL_ITEM_COL, "상품명", "품목명"]).trim();
+    const itemName = getProductGroupName(row);
     if (!itemName) continue;
 
     // 수량: 박스수량 or 수량 둘 다 대비 (원본 상수 ORIGINAL_BOX_COL도 유지)
@@ -66,7 +57,7 @@ export const buildAggregateRows = (originalRows: TRow[]): TAggregateRow[] => {
       itemName,
       totalBox,
       kg: rawKg,
-      fruitKey: extractFruitKey(itemName),
+      fruitKey: getFruitKey(itemName),
     };
   });
 
