@@ -6,6 +6,7 @@ import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
+import { getProductGroupName } from "./productGroup";
 import { isTalkDealFile } from "./read";
 
 type TRow = Record<string, unknown>;
@@ -96,8 +97,7 @@ export const buildCjGroupedRows = (
     || isTalkDealFile(source.originalFileName));
 
   for (const row of originalRows) {
-    // 분류 우선순위: 상품약어 -> 상품명 -> 품목명
-    const itemName = pickColumnText(row, ["상품약어", ORIGINAL_ITEM_COL, "상품명", "품목명"]);
+    const itemName = getProductGroupName(row);
 
     if (!itemName) continue;
 
