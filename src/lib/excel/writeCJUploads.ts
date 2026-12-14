@@ -2,14 +2,20 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { CJ_UPLOAD_HEADERS, ORIGINAL_ITEM_COL, ORIGINAL_ORDER_KEY_COLS, RECIPIENT_ADDRESS_HEADERS, RECIPIENT_NAME_HEADERS } from "@/lib/constants/excel";
-import { makeDatedFileName } from "@/lib/utils/filename";
+import { makeDatedFileName, todayKst } from "@/lib/utils/filename";
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
-import { getProductGroupName } from "./productGroup";
+import { getProductGroupName, type ProductSource } from "./productGroup";
 import { isTalkDealFile } from "./read";
 
 type TRow = Record<string, unknown>;
+type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean };
+
+const usesSuplinLayout = ({ originalFileName, suplinSheetName }: ProductSource) => {
+  const file = originalFileName.normalize("NFC");
+  return !file.startsWith("주문서_") && (Boolean(suplinSheetName) || file.includes("수플린") || isTalkDealFile(file));
+};
 
 /**
  * ===============================
@@ -90,11 +96,11 @@ const CJ_VALUE_MAP: Record<string, readonly string[]> = {
 export const buildCjGroupedRows = (
   originalHeaders: string[],
   originalRows: TRow[],
-  source?: { originalFileName: string; suplinSheetName?: string },
+  source?: ProductSource,
 ) => {
-  const groups = new Map<string, TRow[]>();
-  const withOption = source && (source.suplinSheetName || source.originalFileName.includes("수플린")
-    || isTalkDealFile(source.originalFileName));
+  const groups: TCjGroups = new Map();
+  const withOption = source && usesSuplinLayout(source);
+  if (withOption) groups.suplinLayout = true;
 
   for (const row of originalRows) {
     const itemName = getProductGroupName(row, source);
@@ -163,21 +169,40 @@ export const buildCjGroupedRows = (
  * ✅ 엑셀 워크북 생성
  * ===============================
  */
-const addCjWorksheet = (workbook: ExcelJS.Workbook, name: string, rows: TRow[]) => {
+const suplinHeaders = [
+  "기타1", "기타1", "보내는분성명", "보내는분전화번호", "보내는분우편번호", "보내는분주소(전체, 분할)",
+  "품목명", "사용안함", "박스수량", "받는분성명", "받는분전화번호", "받는분우편번호",
+  "받는분주소(전체, 분할)", "배송메세지1", "고객주문번호", "운송장번호", "기타2",
+] as const;
+
+const addSuplinRows = (ws: ExcelJS.Worksheet, rows: TRow[]) => {
+  const origin = "원산지:제주도, 판매원: 주식회사 수플린";
+  const producer = "생산지: 한섬누리농업회사법인, \n포장일: ";
+  const [year, month, day] = todayKst().split("-").map(Number);
+  const packed = producer + `${year}년 ${month}월 ${day}일`;
+  ws.getColumn(1).width = 42;
+  ws.getColumn(2).width = 42;
+  ws.getColumn(2).alignment = { wrapText: true };
+  // A와 B는 제목이 같으므로 헤더를 키로 사용하지 않고 열 순서로 기록한다.
+  for (const row of rows) {
+    ws.addRow([
+      { formula: `"${origin}"`, result: origin },
+      { formula: `"${producer}" & TEXT(TODAY(), "yyyy년 m월 d일")`, result: packed },
+      row.보내는분성명, row.보내는분전화번호, row.보내는분우편번호, row.보내는분주소,
+      row.품목명, null, row.박스수량, row.받는분성명, row.받는분전화번호, row.받는분우편번호,
+      row.받는분주소, row.배송메세지, row.상품주문번호, row.운송장번호, row.거래처주문번호,
+    ]).height = 32;
+  }
+};
+
+const addCjWorksheet = (workbook: ExcelJS.Workbook, name: string, rows: TRow[], suplinLayout = false) => {
   const ws = workbook.addWorksheet(name);
-
-  ws.columns = CJ_UPLOAD_HEADERS.map((h) => ({
-    header: h,
-    key: h,
-    width: h.length > 8 ? 18 : 14,
-  }));
-
-  for (const r of rows) {
-    const rowData: Record<string, unknown> = {};
-    for (const h of CJ_UPLOAD_HEADERS) {
-      rowData[h] = toText(r[h]);
-    }
-    ws.addRow(rowData);
+  const headers = suplinLayout ? suplinHeaders : CJ_UPLOAD_HEADERS;
+  ws.columns = headers.map((header) => ({ header, width: header.length > 8 ? 18 : 14 }));
+  if (suplinLayout) {
+    addSuplinRows(ws, rows);
+  } else {
+    for (const row of rows) ws.addRow(CJ_UPLOAD_HEADERS.map((header) => toText(row[header])));
   }
 
   ws.getRow(1).font = { bold: true };
@@ -188,7 +213,7 @@ const addCjWorksheet = (workbook: ExcelJS.Workbook, name: string, rows: TRow[]) 
  * ✅ ZIP 다운로드
  * ===============================
  */
-export const downloadCjUploadsZip = async (groups: Map<string, TRow[]>, onProgress?: (done: number, total: number) => void) => {
+export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done: number, total: number) => void) => {
   const zip = new JSZip();
   const entries = Array.from(groups.entries());
   const total = entries.length;
@@ -198,7 +223,7 @@ export const downloadCjUploadsZip = async (groups: Map<string, TRow[]>, onProgre
 
   for (const [itemName, rows] of entries) {
     const workbook = new ExcelJS.Workbook();
-    addCjWorksheet(workbook, "Sheet1", rows);
+    addCjWorksheet(workbook, "Sheet1", rows, groups.suplinLayout);
     const buf = await workbook.xlsx.writeBuffer();
 
     const baseSafe = sanitizeFileName(itemName, "품목");
@@ -225,7 +250,7 @@ const belongsOnSmallSheet = (itemName: string) => {
   return false;
 };
 
-export const downloadCjUploadsSingle = async (groups: Map<string, TRow[]>, originalFileName = "") => {
+export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileName = "") => {
   const rows = Array.from(groups.values()).flat();
   const workbook = new ExcelJS.Workbook();
   if (originalFileName.startsWith("주문서_")) {
@@ -240,7 +265,7 @@ export const downloadCjUploadsSingle = async (groups: Map<string, TRow[]>, origi
     addCjWorksheet(workbook, "극소", extraSmall);
     addCjWorksheet(workbook, "소", small);
   } else {
-    addCjWorksheet(workbook, "Sheet1", rows);
+    addCjWorksheet(workbook, "Sheet1", rows, groups.suplinLayout || usesSuplinLayout({ originalFileName }));
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
