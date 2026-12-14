@@ -4,7 +4,7 @@ import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { extractKg } from "@/lib/utils/sort";
 import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
-import { getFruitKey, getProductGroupName } from "./productGroup";
+import { getFruitKey, getProductGroupName, type ProductSource } from "./productGroup";
 
 type TRow = Record<string, unknown>;
 
@@ -36,11 +36,11 @@ const pick = (row: TRow, candidates: string[]) => {
   return "";
 };
 
-export const buildAggregateRows = (originalRows: TRow[]): TAggregateRow[] => {
+export const buildAggregateRows = (originalRows: TRow[], source?: ProductSource): TAggregateRow[] => {
   const map = new Map<string, number>();
 
   for (const row of originalRows) {
-    const itemName = getProductGroupName(row);
+    const itemName = getProductGroupName(row, source);
     if (!itemName) continue;
 
     // 수량: 박스수량 or 수량 둘 다 대비 (원본 상수 ORIGINAL_BOX_COL도 유지)

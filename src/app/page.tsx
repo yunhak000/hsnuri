@@ -136,7 +136,7 @@ export default function HomePage() {
   const aggregateRows: TAggregateRow[] = useMemo(() => {
     if (!job?.originalRows) return [];
     // job.originalRows는 TJobState 타입 상 unknown row일 수 있으니 여기서만 캐스팅
-    return buildAggregateRows(job.originalRows as TRow[]);
+    return buildAggregateRows(job.originalRows as TRow[], job);
   }, [job?.originalRows]);
 
   const jejuDelivery = useMemo(

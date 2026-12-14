@@ -97,7 +97,7 @@ export const buildCjGroupedRows = (
     || isTalkDealFile(source.originalFileName));
 
   for (const row of originalRows) {
-    const itemName = getProductGroupName(row);
+    const itemName = getProductGroupName(row, source);
 
     if (!itemName) continue;
 
