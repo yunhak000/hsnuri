@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import type { TJobState, TOriginalRow } from "@/lib/db";
 import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { pickColumnText } from "@/lib/utils/normalize";
+import { getSuplinGiftGroup, isSuplinSource, isTalkDeal, readTalkDealOption } from "./productGroup";
 import { findSuplinWorksheet } from "./read";
 
 type TChannel = "kakao" | "talkDeal" | "admin";
@@ -67,24 +68,13 @@ const formatWeight = ({ kg, detail }: TSpec) => kg === undefined ? "미표기" :
 const readSource = async (job: TJobState): Promise<"admin" | "suplin" | undefined> => {
   const fileName = job.originalFileName.normalize("NFC");
   if (fileName.startsWith("주문서_")) return "admin";
-  if (job.suplinSheetName?.normalize("NFC").includes("수플린")
-    || ["수플린", "주문서확인처리", "주문서출력기본양식"].some((keyword) => fileName.includes(keyword))) {
-    return "suplin";
-  }
+  if (isSuplinSource(job)) return "suplin";
   if (job.originalWorkbookBuffer) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(job.originalWorkbookBuffer);
     if (findSuplinWorksheet(workbook)) return "suplin";
   }
 };
-
-const readTalkDealOption = (product: string, option: string) =>
-  /\/\s*중량\s*:\s*(.+)$/i.exec(product)?.[1]
-  ?? /^중량\s*:\s*(.+)$/i.exec(option)?.[1];
-
-const isTalkDeal = (row: TOriginalRow, optionText?: string) =>
-  ["쇼핑몰명", "매출처", "판매처"].some((header) => pickColumnText(row, [header]).includes("톡딜"))
-  || Boolean(optionText && /타이벡\s*감귤/.test(optionText));
 
 const readVariety = (value: string, channel: TChannel) => {
   if (channel === "admin") {
@@ -127,7 +117,8 @@ const classify = (row: TOriginalRow, source: "admin" | "suplin") => {
   const option = normalize(pickColumnText(row, ["옵션", "상품옵션", "옵션명"]));
   const talkDealOption = readTalkDealOption(product, option);
   const channel: TChannel = source === "admin" ? "admin" : isTalkDeal(row, talkDealOption) ? "talkDeal" : "kakao";
-  const input = channel === "admin" ? [item, alias, option, product]
+  const gift = channel === "kakao" && getSuplinGiftGroup(stripTags(alias), stripTags(product));
+  const input = gift ? [gift, option, item, product] : channel === "admin" ? [item, alias, option, product]
     : channel === "talkDeal" && (talkDealOption || option) ? [talkDealOption || option]
     : [alias, option, item, product];
   const parts = input.map(stripTags).filter(Boolean);
