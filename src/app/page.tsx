@@ -19,6 +19,7 @@ import {
 } from "@/lib/excel/applyTrackingToOriginal";
 import { clearWorkspace, loadWorkspace, saveWorkspace, type TWorkspace } from "@/lib/db";
 import { getOriginalLabel } from "@/lib/utils/originalLabel";
+import { displayItem } from "@/lib/excel/unmatched";
 import { matchWorkspace } from "@/lib/excel/matchWorkspace";
 import {
   fingerprintFile,
@@ -396,14 +397,14 @@ export default function HomePage() {
       }
 
       setBusy(true, "CJ 회신 파일 읽는 중...");
-      const { map, unmatched: invalidReplies, skipped } = await readCjReplyFiles(accepted);
+      const { map, unmatched: invalidReplies, skipped, replyRows } = await readCjReplyFiles(accepted);
       if (skipped.length > 0) {
         setError(skipped.map((item) => `${item.sourceFileName}: ${item.reason}`).join("\n"));
       }
 
       if (accepted.every((file) => skipped.some((item) => item.sourceFileName === file.name)) && map.size === 0) return;
       setBusy(true, "원본별 운송장번호 매핑 중...");
-      const next = matchWorkspace(workspace, map, invalidReplies);
+      const next = matchWorkspace(workspace, map, invalidReplies, replyRows);
       next.uploadedReplyFiles = [...existing, ...newFingerprints.filter((fp) => !skipped.some((item) => item.sourceFileName === fp.name))];
       await saveWorkspace(next);
       setWorkspace(next);
@@ -850,6 +851,10 @@ export default function HomePage() {
                             <dd className="mt-1 break-all">{u.tracking || "(없음)"}</dd>
                           </div>
                           <div>
+                            <dt className="text-[12px] font-semibold text-[#6b7684]">품목</dt>
+                            <dd className="mt-1 break-words leading-relaxed [overflow-wrap:anywhere]">{displayItem(u)}</dd>
+                          </div>
+                          <div>
                             <dt className="text-[12px] font-semibold text-[#6b7684]">파일 / 행</dt>
                             <dd className="mt-1 break-words [overflow-wrap:anywhere]">{u.source} {u.sourceFileName}{u.rowNumber != null ? ` / ${u.rowNumber}행` : ""}</dd>
                           </div>
@@ -862,17 +867,19 @@ export default function HomePage() {
                     ))}
                   </div>
                   <div className="hidden max-h-[32rem] overflow-auto rounded-2xl border border-[#e5e8eb] bg-white md:block">
-                    <table className="w-full min-w-[800px] table-fixed text-[14px]">
+                    <table className="w-full min-w-[960px] table-fixed text-[14px]">
                       <colgroup>
-                        <col className="w-[20%]" />
-                        <col className="w-[18%]" />
-                        <col className="w-[27%]" />
-                        <col className="w-[35%]" />
+                        <col className="w-[16%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[23%]" />
+                        <col className="w-[21%]" />
+                        <col className="w-[25%]" />
                       </colgroup>
                       <thead className={`${ui.thead} z-10`}>
                         <tr>
                           <th className={`${ui.th} whitespace-nowrap`}>고객주문번호</th>
                           <th className={`${ui.th} whitespace-nowrap`}>운송장번호</th>
+                          <th className={`${ui.th} whitespace-nowrap`}>품목</th>
                           <th className={`${ui.th} whitespace-nowrap`}>파일 / 행</th>
                           <th className={`${ui.th} whitespace-nowrap`}>미매칭 사유</th>
                         </tr>
@@ -882,6 +889,7 @@ export default function HomePage() {
                           <tr key={index} className="align-top even:bg-[#f9fafb]">
                             <td className={`${ui.td} break-all font-medium`}>{u.customerOrderNo || "(없음)"}</td>
                             <td className={`${ui.td} break-all font-medium`}>{u.tracking || "(없음)"}</td>
+                            <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}>{displayItem(u)}</td>
                             <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}>{u.source} {u.sourceFileName}{u.rowNumber != null ? ` / ${u.rowNumber}행` : ""}</td>
                             <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}><span className="font-medium text-[#b3261e]">{u.reason}</span></td>
                           </tr>
