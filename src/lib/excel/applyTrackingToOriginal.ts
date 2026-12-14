@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import type { TUnmatchedRow } from "./unmatched";
+import { displayItem, joinItems, readItemName, type TUnmatchedRow } from "./unmatched";
 import { saveAs } from "file-saver";
 import {
   ORIGINAL_ORDER_KEY_COLS,
@@ -78,6 +78,7 @@ export const applyTracking = (
     if (!k) {
       unmatched.push({
         customerOrderNo: "",
+        itemName: readItemName(r),
         tracking: toText(r[trackingHeader]).trim(),
         source: "원본",
         sourceFileName: source.fileName,
@@ -160,7 +161,13 @@ export const applyTracking = (
 
   // ✅ 원본에는 있지만 회신에 없는 주문번호를 unmatched에 추가
   for (const key of originalKeys) {
-    unmatched.push({ customerOrderNo: key, tracking: "", source: "원본", sourceFileName: source.fileName, reason: "회신에 유효한 운송장번호 없음" });
+    const indexes = index.get(key) ?? [];
+    unmatched.push({
+      customerOrderNo: key, tracking: "", source: "원본", sourceFileName: source.fileName,
+      itemName: joinItems(indexes.map((i) => readItemName(originalRows[i]))),
+      rowNumber: indexes.length === 1 ? source.rowNumbers?.[indexes[0]] : undefined,
+      reason: "회신에 유효한 운송장번호 없음",
+    });
   }
 
   // ✅ 모든 row에 tracking 컬럼 빈값 보장
@@ -364,9 +371,10 @@ export const downloadUnmatchedExcel = async (
     { header: "파일명", key: "sourceFileName", width: 30 },
     { header: "엑셀 행 번호", key: "rowNumber", width: 15 },
     { header: "미매칭 사유", key: "reason", width: 60 },
+    { header: "품목", key: "itemName", width: 48, style: { alignment: { wrapText: true } } },
   ];
 
-  unmatched.forEach((u) => ws.addRow(u));
+  unmatched.forEach((u) => ws.addRow({ ...u, itemName: displayItem(u) }));
 
   ws.getRow(1).font = { bold: true };
 
