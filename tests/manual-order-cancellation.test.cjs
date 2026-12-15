@@ -177,12 +177,16 @@ test("both CJ download formats include product options for Suplin and Talk Deal 
   for (const [source, expectedProduct] of cases) {
     const col = source.originalFileName === "일반.xlsx" ? "F" : "G";
     const groups = buildCjGroupedRows(headers, rows, source);
-    await downloadCjUploadsSingle(groups, source.originalFileName);
+    await downloadCjUploadsSingle(buildCjGroupedRows(headers, rows, source, "single"), source.originalFileName);
     const single = await readDownload(await downloads.pop().blob.arrayBuffer());
     assert.deepEqual([2, 3].map((row) => single.worksheets[0].getCell(`${col}${row}`).text), [expectedProduct, "감귤"]);
     await downloadCjUploadsZip(groups);
     const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-    const zipped = await readDownload(await Object.values(zip.files)[0].async("arraybuffer"));
-    assert.deepEqual([2, 3].map((row) => zipped.worksheets[0].getCell(`${col}${row}`).text), [expectedProduct, "감귤"]);
+    const products = [];
+    for (const file of Object.values(zip.files)) {
+      const zipped = await readDownload(await file.async("arraybuffer"));
+      products.push(...zipped.worksheets[0].getColumn(col).values.slice(2));
+    }
+    assert.deepEqual(products, [expectedProduct, "감귤"]);
   }
 });

@@ -35,11 +35,11 @@ const { buildDeliveryOrder } = load("src/lib/excel/deliveryOrder.ts");
 
 const product = "고당도 제주직송 감귤 선물세트 총 3KG (로얄과/12brix이상)";
 const alias = "(세트) 하우스 감귤_3kg";
-const group = "타이벡 감귤 선물세트 3kg";
+const group = "타이벡감귤_세트_3kg(S~M)";
 const source = { originalFileName: "수플린.xlsx", suplinSheetName: "수플린" };
 const rows = [
   { 상품주문번호: "A", 품번코드: 101224, 상품약어: alias, 상품명: product, 옵션: "로얄과", 수량: 2 },
-  { 상품주문번호: "B", 상품약어: group, 상품명: group, 수량: 3 },
+  { 상품주문번호: "B", 상품약어: "타이벡 감귤 선물세트 3kg", 상품명: "타이벡 감귤 선물세트 3kg", 수량: 3 },
 ];
 
 test("수플린 101224를 기존 타이벡 세트에 합산하고 신규 품목을 만들지 않는다", async () => {
@@ -83,15 +83,15 @@ test("재출고 태그와 상품명 단독 입력을 지원하고 다른 중량�
   assert.equal(grouped("[재출고] " + alias), group);
   assert.equal(grouped(""), group);
   for (const other of ["(세트) 하우스 감귤_1.5kg", "하우스 감귤 벌크 3kg"]) {
-    assert.equal(grouped(other), other);
+    assert.equal(grouped(other), product);
   }
 });
 
 test("어드민과 톡딜에 수플린 카카오 세트 규칙을 적용하지 않는다", async () => {
   const talk = { ...rows[0], 옵션: "중량: 타이벡감귤 2kg 소과" };
   const admin = { originalFileName: "주문서_어드민.xlsx" };
-  assert.equal(buildAggregateRows([rows[0]], admin)[0].itemName, alias);
-  assert.deepEqual([...buildCjGroupedRows([], [talk], source).keys()], [alias]);
+  assert.equal(buildAggregateRows([rows[0]], admin)[0].itemName, alias + " / 로얄과");
+  assert.deepEqual([...buildCjGroupedRows([], [talk], source).keys()], ["타이벡감귤_벌크_2kg(2S)"]);
   const delivery = await buildDeliveryOrder({ job: { ...source, originalRows: [talk] } });
   assert.equal(delivery.find((row) => row.talkDeal).weight, "2kg(2S)");
 });

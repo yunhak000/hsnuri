@@ -138,7 +138,7 @@ export default function HomePage() {
     if (!job?.originalRows) return [];
     // job.originalRows는 TJobState 타입 상 unknown row일 수 있으니 여기서만 캐스팅
     return buildAggregateRows(job.originalRows as TRow[], job);
-  }, [job?.originalRows]);
+  }, [job]);
 
   const jejuDelivery = useMemo(
     () => getJejuDeliverySummary(job?.originalRows ?? []),
@@ -325,6 +325,7 @@ export default function HomePage() {
         job.originalHeaders,
         job.originalRows as TRow[],
         job,
+        "single",
       );
 
       await downloadCjUploadsSingle(groups, job.originalFileName);
@@ -675,7 +676,7 @@ export default function HomePage() {
                   <span className={ui.listIcon}>🗂️</span>
                   <span className="flex-1">
                     <span className={ui.listTitle}>{originalLabel(activeSource)} CJ 품목별 ZIP</span>
-                    <span className={ui.listDesc}>품목별로 파일이 나뉨</span>
+                    <span className={ui.listDesc}>선택한 원본에서 택배 발주양식의 같은 행에 해당하는 주문을 한 파일로 묶어요.</span>
                   </span>
                   <span className="text-[#c4cad1]">›</span>
                 </button>
@@ -695,7 +696,7 @@ export default function HomePage() {
               </div>
 
               {allOrdersCancelled ? <p className={ui.hint}>모든 주문이 취소됐어요. 다음 단계에서 취소 시트가 포함된 엑셀을 받을 수 있어요.</p> : <p className={ui.hint}>
-                집계를 확인한 뒤 다음 단계로 넘어갈 수 있어요. 상품약어의 대괄호 태그는 제외하고, 품종이나 중량이 부족하면 상품명을 참고해 분류해요.
+                집계를 확인한 뒤 다음 단계로 넘어갈 수 있어요. 집계와 CJ 품목별 ZIP은 같은 기준으로 분류해요.
               </p>}
 
               {step2Done && (

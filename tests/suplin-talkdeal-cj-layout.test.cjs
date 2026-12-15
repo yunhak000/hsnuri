@@ -58,11 +58,13 @@ async function read(buffer) {
 
 async function generate(source) {
   const groups = buildCjGroupedRows(Object.keys(order), rows, source);
-  await downloadCjUploadsSingle(groups, source.originalFileName);
+  await downloadCjUploadsSingle(buildCjGroupedRows(Object.keys(order), rows, source, "single"), source.originalFileName);
   const single = await read(await downloads.pop().blob.arrayBuffer());
   await downloadCjUploadsZip(groups);
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-  assert.deepEqual(Object.keys(zip.files), ["감귤 3kg.xlsx", "한라봉 2kg.xlsx"]);
+  assert.deepEqual(Object.keys(zip.files), source.originalFileName === "일반.xlsx"
+    ? ["감귤 3kg.xlsx", "한라봉 2kg.xlsx"]
+    : ["한라봉_벌크_2kg(8~11입).xlsx", "감귤 3kg _ 로얄과.xlsx", "감귤 3kg.xlsx"]);
   const zipped = await Promise.all(Object.values(zip.files).map(async (entry) => read(await entry.async("arraybuffer"))));
   return { single, zipped };
 }
@@ -98,7 +100,7 @@ for (const source of [
           actual.push(Array.from({ length: 15 }, (_, index) => row.getCell(index + 3).text));
         }
       }
-      assert.deepEqual(actual, expected);
+      assert.deepEqual(actual, books === zipped ? [expected[2], expected[0], expected[1]] : expected);
     }
   });
 }
