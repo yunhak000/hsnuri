@@ -69,12 +69,12 @@ test("품목별 집계와 ZIP은 한 그룹이며 CJ 17열과 원상품명, 옵�
   assert.equal(book.worksheets.length, 1);
   const sheet = book.worksheets[0];
   assert.deepEqual(sheet.getRow(1).values.slice(1), [
-    "기타", "보내는분성명", "보내는분전화번호", "보내는분우편번호", "보내는분주소", "품목명", "박스수량",
-    "받는분성명", "받는분전화번호", "받는분우편번호", "받는분주소", "배송메세지", "거래처주문번호",
-    "운송장번호", "상품주문번호", "어드민품목명", "매출처",
+    "기타1", "기타1", "보내는분성명", "보내는분전화번호", "보내는분우편번호", "보내는분주소(전체, 분할)",
+    "품목명", "사용안함", "박스수량", "받는분성명", "받는분전화번호", "받는분우편번호",
+    "받는분주소(전체, 분할)", "배송메세지1", "고객주문번호", "운송장번호", "기타2",
   ]);
   assert.equal(sheet.rowCount, 3);
-  assert.deepEqual(["F2", "G2", "O2", "G3", "O3"].map((cell) => sheet.getCell(cell).text),
+  assert.deepEqual(["G2", "I2", "O2", "I3", "O3"].map((cell) => sheet.getCell(cell).text),
     [product + " / 로얄과", "2", "A", "3", "B"]);
 });
 
