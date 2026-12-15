@@ -6,6 +6,7 @@ import { makeDatedFileName, todayKst } from "@/lib/utils/filename";
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
+import { groupShipmentRows } from "./deliveryOrder";
 import { getProductGroupName, type ProductSource } from "./productGroup";
 import { isTalkDealFile } from "./read";
 
@@ -97,18 +98,16 @@ export const buildCjGroupedRows = (
   originalHeaders: string[],
   originalRows: TRow[],
   source?: ProductSource,
+  output: "zip" | "single" = "zip",
 ) => {
   const groups: TCjGroups = new Map();
   const withOption = source && usesSuplinLayout(source);
   if (withOption) groups.suplinLayout = true;
 
-  for (const row of originalRows) {
-    const itemName = getProductGroupName(row, source);
-
-    if (!itemName) continue;
-
+  const append = (row: TRow, itemName: string) => {
+    if (!itemName) return;
     const orderKey = getOriginalOrderKey(row);
-    if (!orderKey) continue;
+    if (!orderKey) return;
 
     const arr = groups.get(itemName) ?? [];
     const out: TRow = {};
@@ -159,6 +158,15 @@ export const buildCjGroupedRows = (
 
     arr.push(out);
     groups.set(itemName, arr);
+  };
+
+  if (output === "single") {
+    // 통합 파일은 기존 상품별 순서와 어드민 시트 분리 규칙을 유지한다.
+    for (const row of originalRows) append(row, getProductGroupName(row, source));
+  } else {
+    for (const [name, rows] of groupShipmentRows(originalRows, source)) {
+      for (const row of rows) append(row, name);
+    }
   }
 
   return groups;
@@ -218,7 +226,7 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
   const entries = Array.from(groups.entries());
   const total = entries.length;
 
-  const usedNames = new Map<string, number>();
+  const usedNames = new Set<string>();
   let done = 0;
 
   for (const [itemName, rows] of entries) {
@@ -227,10 +235,10 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
     const buf = await workbook.xlsx.writeBuffer();
 
     const baseSafe = sanitizeFileName(itemName, "품목");
-    const count = (usedNames.get(baseSafe) ?? 0) + 1;
-    usedNames.set(baseSafe, count);
-
-    const finalName = count === 1 ? baseSafe : `${baseSafe} (${count})`;
+    let finalName = baseSafe;
+    let suffix = 2;
+    while (usedNames.has(finalName.toLowerCase())) finalName = `${baseSafe} (${suffix++})`;
+    usedNames.add(finalName.toLowerCase());
 
     zip.file(`${finalName}.xlsx`, buf);
 

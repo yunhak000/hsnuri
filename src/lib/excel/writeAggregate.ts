@@ -3,8 +3,9 @@ import { saveAs } from "file-saver";
 import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { extractKg } from "@/lib/utils/sort";
 import { makeDatedFileName } from "@/lib/utils/filename";
-import { normalizeHeader, toText } from "@/lib/utils/normalize";
-import { getFruitKey, getProductGroupName, type ProductSource } from "./productGroup";
+import { pickColumnText } from "@/lib/utils/normalize";
+import { deliverySource, groupShipmentRows } from "./deliveryOrder";
+import { getFruitKey, type ProductSource } from "./productGroup";
 
 type TRow = Record<string, unknown>;
 
@@ -21,45 +22,19 @@ const extractCultivationKey = (itemName: string) => {
   return "";
 };
 
-/**
- * row에서 후보 키를 normalize 기반으로 찾아 값 뽑기
- */
-const pick = (row: TRow, candidates: string[]) => {
-  const keyMap = new Map<string, string>();
-  for (const k of Object.keys(row)) keyMap.set(normalizeHeader(k), k);
-
-  for (const c of candidates) {
-    const actual = keyMap.get(normalizeHeader(c)) ?? c;
-    const v = toText(row[actual]).trim();
-    if (v) return v;
-  }
-  return "";
-};
-
 export const buildAggregateRows = (originalRows: TRow[], source?: ProductSource): TAggregateRow[] => {
-  const map = new Map<string, number>();
+  const groups = groupShipmentRows(originalRows, source);
+  const result = Array.from(groups, ([itemName, rows]) => ({
+    itemName,
+    totalBox: rows.reduce((sum, row) => {
+      const qty = Number(pickColumnText(row, [ORIGINAL_BOX_COL, "수량"]).replace(/,/g, ""));
+      return sum + (Number.isFinite(qty) ? qty : 0);
+    }, 0),
+    kg: extractKg(itemName),
+    fruitKey: getFruitKey(itemName),
+  }));
 
-  for (const row of originalRows) {
-    const itemName = getProductGroupName(row, source);
-    if (!itemName) continue;
-
-    // 수량: 박스수량 or 수량 둘 다 대비 (원본 상수 ORIGINAL_BOX_COL도 유지)
-    const qtyText = pick(row, [ORIGINAL_BOX_COL, "박스수량", "수량"]);
-    const qty = Number(qtyText || 0);
-
-    map.set(itemName, (map.get(itemName) ?? 0) + (Number.isFinite(qty) ? qty : 0));
-  }
-
-  const result: TAggregateRow[] = Array.from(map.entries()).map(([itemName, totalBox]) => {
-    const rawKg = extractKg(itemName);
-
-    return {
-      itemName,
-      totalBox,
-      kg: rawKg,
-      fruitKey: getFruitKey(itemName),
-    };
-  });
+  if (source && deliverySource(source)) return result;
 
   // 타이벡 최우선 → 과일 종류 → 재배 유형별 묶음 → kg 오름차순 → 품목명
   result.sort((a, b) => {

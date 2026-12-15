@@ -2,8 +2,8 @@ import ExcelJS from "exceljs";
 import type { TJobState, TOriginalRow } from "@/lib/db";
 import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { pickColumnText } from "@/lib/utils/normalize";
-import { getSuplinGiftGroup, isSuplinSource, isTalkDeal, readTalkDealOption } from "./productGroup";
-import { findSuplinWorksheet } from "./read";
+import { getProductGroupName, type ProductSource, getSuplinGiftGroup, isSuplinSource, isTalkDeal, readTalkDealOption } from "./productGroup";
+import { findSuplinWorksheet, isTalkDealFile } from "./read";
 
 type TChannel = "kakao" | "talkDeal" | "admin";
 type TKind = "벌크" | "세트";
@@ -66,10 +66,15 @@ const stripTags = (text: string) => normalize(text.replace(/\[[^\]]*\]/g, " "));
 const formatKind = ({ kind }: TSpec) => kind ?? "미표기";
 const formatWeight = ({ kg, detail }: TSpec) => kg === undefined ? "미표기" : `${kg}kg${detail ? `(${detail})` : ""}`;
 
-const readSource = async (job: TJobState): Promise<"admin" | "suplin" | undefined> => {
+export const deliverySource = (job: ProductSource) => {
   const fileName = job.originalFileName.normalize("NFC");
   if (fileName.startsWith("주문서_")) return "admin";
-  if (isSuplinSource(job)) return "suplin";
+  if (isSuplinSource(job) || isTalkDealFile(fileName)) return "suplin";
+};
+
+const readSource = async (job: TJobState): Promise<"admin" | "suplin" | undefined> => {
+  const source = deliverySource(job);
+  if (source) return source;
   if (job.originalWorkbookBuffer) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(job.originalWorkbookBuffer);
@@ -144,10 +149,49 @@ const classify = (row: TOriginalRow, source: "admin" | "suplin") => {
   const match = (ambiguousForm && !forceBulk) ? -1 : template.findIndex((candidate) =>
     candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.brix === highBrix
     && (!citrus || detail === candidate.detail));
-  const name = channel === "admin" ? item || alias || product : product || alias || item;
+  const name = channel === "admin" ? item || stripTags(alias) || product : product || stripTags(alias) || item;
   const display = [...new Set([name, !name.includes("/ 중량:") ? option : "", !option && !product ? item : ""].filter(Boolean))]
     .join(" / ") || "품목명 없음";
-  return { channel, match, spec, display };
+  const key = match >= 0 ? match : [display.toLowerCase(), spec.variety, formatKind(spec), formatWeight(spec)].join("\u0000");
+  return { channel, key, spec, display };
+};
+
+// 기본 행은 양식 순서, 신규 행은 처음 등장한 순서로 원본 하나 안에서만 묶는다.
+const standardNames = template.map(({ variety, kind, weight }) =>
+  [variety, kind, weight.replace(/^(\d+(?:\.\d+)?)\(/, "$1kg(")].join("_"));
+
+export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => {
+  const source = job && deliverySource(job);
+  const groups = new Map<string, TOriginalRow[]>();
+  const customNames = new Map<string, string>();
+  if (source) {
+    for (const name of standardNames) groups.set(name, []);
+  }
+
+  const groupName = (row: TOriginalRow) => {
+    if (!source) return getProductGroupName(row, job);
+    const { key, display } = classify(row, source);
+    if (typeof key === "number") return standardNames[key];
+    const existing = customNames.get(key);
+    if (existing) return existing;
+    let name = display;
+    let n = 2;
+    while (groups.has(name)) name = `${display} (${n++})`;
+    customNames.set(key, name);
+    return name;
+  };
+
+  for (const row of rows) {
+    const name = groupName(row);
+    if (!name) continue;
+    const group = groups.get(name) ?? [];
+    group.push(row);
+    groups.set(name, group);
+  }
+  for (const [name, group] of groups) {
+    if (!group.length) groups.delete(name);
+  }
+  return groups;
 };
 
 export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
@@ -167,12 +211,11 @@ export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
       if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(value) || !Number.isSafeInteger(quantity)) {
         throw new Error(`${job.originalFileName} ${job.originalRowNumbers?.[index] ?? index + 2}행: 박스수량 또는 수량에 0 이상의 정수가 필요해요.`);
       }
-      const { channel, match, spec, display } = classify(row, source);
-      if (match >= 0) {
-        standardRows[match][channel] += quantity;
+      const { channel, key, spec, display } = classify(row, source);
+      if (typeof key === "number") {
+        standardRows[key][channel] += quantity;
         continue;
       }
-      const key = [display.toLowerCase(), spec.variety, formatKind(spec), formatWeight(spec)].join("\u0000");
       const custom = unknown.get(key) ?? {
         variety: spec.variety && !display.includes(spec.variety) ? `${spec.variety} · ${display}` : display,
         kind: formatKind(spec), weight: formatWeight(spec), kakao: 0, talkDeal: 0, admin: 0, newItem: display,
