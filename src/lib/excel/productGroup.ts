@@ -29,12 +29,10 @@ export const isTalkDeal = (row: Record<string, unknown>, optionText?: string) =>
 
 export const getSuplinGiftGroup = (alias: string, product: string) => {
   const key = stripPrefixTags((alias || product).normalize("NFKC")).replace(/[\s_]/g, "").toLowerCase();
-  if (/^(?:\(세트\)(?:하우스|타이벡)감귤|타이벡감귤(?:선물)?세트)3kg$/.test(key)
-    || (!alias && key === "고당도제주직송감귤선물세트총3kg(로얄과/12brix이상)")) {
-    return "타이벡 감귤 선물세트 3kg";
-  }
+  const weight = /^(?:\(세트\)(?:하우스|타이벡)감귤|타이벡감귤(?:선물)?세트)(1\.5|3)kg$/.exec(key)?.[1];
+  if (weight) return `타이벡 감귤 선물세트 ${weight}kg`;
+  if (!alias && key === "고당도제주직송감귤선물세트총3kg(로얄과/12brix이상)") return "타이벡 감귤 선물세트 3kg";
 };
-
 export const getProductGroupName = (row: Record<string, unknown>, source?: ProductSource) => {
   const rawAlias = pickColumnText(row, ["상품약어"]);
   const alias = stripPrefixTags(rawAlias);
