@@ -35,16 +35,14 @@ const hasAnyHeader = (headers: string[], candidates: string[]) => {
 export const pickWorksheet = (workbook: ExcelJS.Workbook) => {
   const worksheets = workbook.worksheets;
   if (worksheets.length === 0) return null;
-
-  for (const ws of worksheets) {
+  const isOrderSheet = (ws: ExcelJS.Worksheet) => {
     const headers = readHeaders(ws);
-    const hasItem = hasAnyHeader(headers, [ORIGINAL_ITEM_COL, "상품명", "품목명"]);
-    const hasOrderKey = hasAnyHeader(headers, [...ORIGINAL_ORDER_KEY_COLS]);
-
-    if (hasItem && hasOrderKey) return ws;
-  }
-
-  return worksheets[0] ?? null;
+    return hasAnyHeader(headers, [ORIGINAL_ITEM_COL, "상품명", "품목명"])
+      && hasAnyHeader(headers, [...ORIGINAL_ORDER_KEY_COLS]);
+  };
+  // 품목별로 나눈 시트도 같은 헤더를 쓰므로, 위치와 관계없이 원본 주문 시트 이름을 먼저 찾는다.
+  const named = worksheets.find((ws) => /주문서확인처리|발주양식/.test(ws.name.normalize("NFC")) && isOrderSheet(ws));
+  return named ?? worksheets.find(isOrderSheet) ?? worksheets[0] ?? null;
 };
 
 export const findSuplinWorksheet = (workbook: ExcelJS.Workbook) =>

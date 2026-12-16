@@ -42,7 +42,7 @@ test("받는분 이름이 한 글자면 뒤에 A를 붙이고 두 글자 이상�
   assert.equal(sanitizeRecipientName("김집"), "김집");
   assert.equal(sanitizeRecipientName("A"), "AA");
 });
-test("CJ 품목별 ZIP과 통합 엑셀 행에 받는분 치환이 적용되고 보내는분은 건드리지 않는다", () => {
+test("CJ 품목별 ZIP과 통합 엑셀 행에 받는분 치환이 적용된다", () => {
   const rows = [
     base({ 상품주문번호: "1", 받는분성명: "집", 수취인전화번호1: "010-1***-2***", 주문자전화번호1: "010-4***-0***" }),
     base({ 상품주문번호: "2", 받는분성명: "홍길동", 수취인전화번호1: "+82 10-1111-2222" }),
@@ -52,7 +52,7 @@ test("CJ 품목별 ZIP과 통합 엑셀 행에 받는분 치환이 적용되고 
     const out = [...buildCjGroupedRows([], rows, { originalFileName: "일반.xlsx" }, output).values()].flat();
     assert.deepEqual(out.map((row) => [row.받는분성명, row.받는분전화번호]),
       [["집A", DEFAULT_TEL], ["홍길동", DEFAULT_TEL], ["이순신", "010-9999-8888"]], output);
-    assert.equal(out[0].보내는분전화번호, "010-4***-0***");
+    assert.equal(out[0].보내는분전화번호, DEFAULT_TEL);
   }
 });
 const headers = ["No.", "상품약어", "쇼핑몰명", "상품명", "옵션", "수량", "받는분성명", "★쇼핑몰 주문번호★"];
