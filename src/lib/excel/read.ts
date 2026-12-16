@@ -53,15 +53,26 @@ export const findSuplinWorksheet = (workbook: ExcelJS.Workbook) =>
 
 export const isTalkDealFile = (fileName: string) => /_톡딜\.xlsx$/iu.test(fileName.normalize("NFC"));
 
+const talkDealSheetKeywords = ["주문서확인처리_원우_발주양식", "주문서확인처리", "발주양식", "수플린", "원우"];
+const orderHeaders = ["상품약어", "쇼핑몰명", "★쇼핑몰 주문번호★"];
+// 시트 위치와 상관없이 주문 시트를 찾는다. 양식이 바뀌어 이름이 달라져도 읽을 수 있도록
+// 이름 키워드를 우선순위대로 보고, 없으면 주문 헤더가 있는 시트 중 행이 가장 많은 시트를 쓴다.
 export const findTalkDealWorksheet = (workbook: ExcelJS.Workbook, fileName: string) => {
-  const sheet = workbook.worksheets.find((item) =>
-    item.name.normalize("NFC").includes("주문서확인처리_원우_발주양식"));
+  const sheets = workbook.worksheets.filter((item) => item.name.normalize("NFC") !== "취소");
+  for (const keyword of talkDealSheetKeywords) {
+    const sheet = sheets.find((item) => item.name.normalize("NFC").includes(keyword));
+    if (sheet) return sheet;
+  }
+  const withHeaders = sheets.filter((item) => {
+    const names = new Set(readHeaders(item).map(normalizeHeader));
+    return orderHeaders.every((header) => names.has(normalizeHeader(header)));
+  });
+  const sheet = withHeaders.sort((a, b) => b.actualRowCount - a.actualRowCount)[0];
   if (!sheet) {
-    throw new Error(`${fileName}: 이름에 '주문서확인처리_원우_발주양식'이 들어간 시트를 찾지 못했습니다.`);
+    throw new Error(`${fileName}: 주문 시트를 찾지 못했습니다. 이름에 '주문서확인처리'가 들어가거나 '상품약어', '쇼핑몰명', '★쇼핑몰 주문번호★' 헤더가 있는 시트가 필요합니다.`);
   }
   return sheet;
 };
-
 export const readWorksheetRows = (worksheet: ExcelJS.Worksheet, headers: string[], excludedKeys?: Set<string>) => {
   const rows: TExcelRow[] = [];
   const rowNumbers: number[] = [];
