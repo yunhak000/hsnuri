@@ -29,7 +29,7 @@ const DEFAULT_SENDER_TEL = "070-7107-3874";
 const FIXED_ETC_VALUE = "검사원: 신종석 2-006-201";
 
 // 택배사가 읽지 못하는 받는분 정보를 CJ 제출용 값으로 바꾼다.
-// 전화번호에 * 또는 +(+82, +86 등)가 있으면 기본 번호로 바꾸고, 한 글자 이름은 뒤에 A를 붙인다.
+// 받는분·보내는분 전화번호에 * 또는 +(+82, +86 등)가 있으면 기본 번호로 바꾸고, 한 글자 받는분 이름은 뒤에 A를 붙인다.
 const UNREADABLE_PHONE = /[*+]/;
 export const sanitizeRecipientPhone = (phone: string) => UNREADABLE_PHONE.test(phone) ? DEFAULT_SENDER_TEL : phone;
 export const sanitizeRecipientName = (name: string) => Array.from(name.trim()).length === 1 ? `${name.trim()}A` : name;
@@ -162,7 +162,9 @@ export const buildCjGroupedRows = (
         }
       }
 
-      if (normalized === normalizeHeader("받는분전화번호")) value = sanitizeRecipientPhone(value);
+      if (normalized === normalizeHeader("받는분전화번호") || normalized === normalizeHeader("보내는분전화번호")) {
+        value = sanitizeRecipientPhone(value);
+      }
       if (normalized === normalizeHeader("받는분성명")) value = sanitizeRecipientName(value);
       out[cjHeader] = value;
     }
