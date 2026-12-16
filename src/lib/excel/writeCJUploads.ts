@@ -7,8 +7,9 @@ import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { groupShipmentRows } from "./deliveryOrder";
-import { getProductGroupName, type ProductSource } from "./productGroup";
+import { getProductGroupName, isTalkDeal, readTalkDealOption, type ProductSource } from "./productGroup";
 import { isTalkDealFile } from "./read";
+
 
 type TRow = Record<string, unknown>;
 type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean };
@@ -27,6 +28,11 @@ const DEFAULT_SENDER_NAME = "한섬누리";
 const DEFAULT_SENDER_TEL = "070-7107-3874";
 const FIXED_ETC_VALUE = "검사원: 신종석 2-006-201";
 
+// 택배사가 읽지 못하는 받는분 정보를 CJ 제출용 값으로 바꾼다.
+// 전화번호에 * 또는 +(+82, +86 등)가 있으면 기본 번호로 바꾸고, 한 글자 이름은 뒤에 A를 붙인다.
+const UNREADABLE_PHONE = /[*+]/;
+export const sanitizeRecipientPhone = (phone: string) => UNREADABLE_PHONE.test(phone) ? DEFAULT_SENDER_TEL : phone;
+export const sanitizeRecipientName = (name: string) => Array.from(name.trim()).length === 1 ? `${name.trim()}A` : name;
 /**
  * ===============================
  * ✅ 파일명 안전화
@@ -129,8 +135,11 @@ export const buildCjGroupedRows = (
 
       if (normalized === normalizeHeader("품목명")) {
         const standardName = pickColumnText(row, CJ_VALUE_MAP["품목명"]);
-        const product = withOption ? pickColumnText(row, ["상품명"]) || standardName : standardName;
-        const option = withOption ? pickColumnText(row, ["옵션", "상품옵션", "옵션명"]) : "";
+        const optionText = pickColumnText(row, ["옵션", "상품옵션", "옵션명"]);
+        // 톡딜 행은 어떤 양식의 파일이든 상품명과 옵션을 함께 적는다.
+        const merge = withOption || isTalkDeal(row, readTalkDealOption(pickColumnText(row, ["상품명"]), optionText));
+        const product = merge ? pickColumnText(row, ["상품명"]) || standardName : standardName;
+        const option = merge ? optionText : "";
         out[cjHeader] = [product, option].filter(Boolean).join(" / ");
         continue;
       }
@@ -153,6 +162,8 @@ export const buildCjGroupedRows = (
         }
       }
 
+      if (normalized === normalizeHeader("받는분전화번호")) value = sanitizeRecipientPhone(value);
+      if (normalized === normalizeHeader("받는분성명")) value = sanitizeRecipientName(value);
       out[cjHeader] = value;
     }
 
