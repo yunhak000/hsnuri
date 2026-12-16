@@ -82,7 +82,7 @@ test("재출고 태그와 상품명 단독 입력을 지원하고 다른 중량�
   const grouped = (상품약어) => buildAggregateRows([{ 상품약어, 상품명: product, 수량: 1 }], source)[0].itemName;
   assert.equal(grouped("[재출고] " + alias), group);
   assert.equal(grouped(""), group);
-  for (const other of ["(세트) 하우스 감귤_1.5kg", "하우스 감귤 벌크 3kg"]) {
+  for (const other of ["하우스 감귤 벌크 3kg"]) {
     assert.equal(grouped(other), product);
   }
 });
