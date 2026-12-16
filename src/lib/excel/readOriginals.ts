@@ -8,13 +8,13 @@ import { excludeManualCancelledRows } from "./manualCancellation";
 export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<TWorkspace> => {
   const jobs = { ...workspace.jobs };
   for (const [source, job] of Object.entries(jobs)) {
-    if (!isTalkDealFile(job.originalFileName)) continue;
+    if (!(job.talkDeal ?? isTalkDealFile(job.originalFileName))) continue;
     if (!job.originalWorkbookBuffer) {
       throw new Error(`${job.originalFileName}: 저장된 원본 파일이 없습니다. 1단계에서 다시 업로드해 주세요.`);
     }
-    const { headers, rows, rowNumbers, autoCancelledOrderCount } = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
+    const { headers, rows, rowNumbers, autoCancelledOrderCount, talkDeal } = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
     jobs[source] = excludeManualCancelledRows({
-      ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers, autoCancelledOrderCount,
+      ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers, autoCancelledOrderCount, talkDeal,
     });
   }
   return { ...workspace, jobs };
@@ -32,7 +32,7 @@ export const readOriginalFiles = async (files: File[], existing: Record<string, 
       job.originalFingerprint && isSameFingerprint(job.originalFingerprint, fingerprint))) {
       throw new Error(`${file.name}: 이미 선택하거나 업로드한 원본 파일입니다. 중복 파일을 제외하고 다시 선택해주세요.`);
     }
-    const { headers, rows, rowNumbers, originalWorkbookBuffer, suplinSheetName, autoCancelledOrderCount } = await readExcelFile(file);
+    const { headers, rows, rowNumbers, originalWorkbookBuffer, suplinSheetName, autoCancelledOrderCount, talkDeal } = await readExcelFile(file);
     const names = new Set(headers.map(normalizeHeader));
     if (!["품목명", "상품명", "상품약어"].some((header) => names.has(normalizeHeader(header)))) {
       throw new Error(`${file.name}: 품목명 또는 상품명 열을 찾지 못했습니다. 주문 원본 엑셀을 확인해주세요.`);
@@ -45,7 +45,7 @@ export const readOriginalFiles = async (files: File[], existing: Record<string, 
       createdAt: new Date().toISOString(), originalFileName: file.name,
       originalFingerprint: fingerprint,
       originalHeaders: headers, originalRowNumbers: rowNumbers,
-      originalRows: rows, originalWorkbookBuffer, suplinSheetName, autoCancelledOrderCount, uploadedReplyFiles: [],
+      originalRows: rows, originalWorkbookBuffer, suplinSheetName, talkDeal, autoCancelledOrderCount, uploadedReplyFiles: [],
     };
   }
   return jobs;

@@ -9,7 +9,7 @@ import { makeDatedFileName } from "@/lib/utils/filename";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
 import { patchOriginalWorkbook, type TCellPatch, type TSheetPatch } from "@/lib/excel/patchOriginalWorkbook";
 import { isSabangnetHeaders } from "@/lib/excel/orderFormat";
-import { findSuplinWorksheet, findTalkDealWorksheet, getTalkDealCancelledKeys, isTalkDealFile, pickWorksheet } from "@/lib/excel/read";
+import { detectTalkDeal, findSuplinWorksheet, findTalkDealWorksheet, getTalkDealCancelledKeys, pickWorksheet } from "@/lib/excel/read";
 import { addCancellationPatches } from "./cancellationWorkbook";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
@@ -317,7 +317,7 @@ export const downloadOriginalWithTracking = async (
   }
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(originalWorkbookBuffer);
-  const isTalkDeal = isTalkDealFile(originalFileName);
+  const isTalkDeal = detectTalkDeal(originalFileName, workbook);
   const isSuplinFile = !isTalkDeal && originalFileName.includes("수플린");
   const suplinSheet = isSuplinFile ? findSuplinWorksheet(workbook) : undefined;
   if (isSuplinFile && !suplinSheet) {

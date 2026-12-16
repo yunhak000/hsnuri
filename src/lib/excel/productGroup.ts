@@ -11,7 +11,7 @@ const hasVariety = (name: string) =>
 export const getFruitKey = (name: string) =>
   fruitKeywords.find((fruit) => name.includes(fruit)) ?? name.split(/\s+/)[0];
 
-export type ProductSource = { originalFileName: string; suplinSheetName?: string };
+export type ProductSource = { originalFileName: string; suplinSheetName?: string; talkDeal?: boolean };
 
 export const isSuplinSource = (source: ProductSource) => {
   const file = source.originalFileName.normalize("NFC");

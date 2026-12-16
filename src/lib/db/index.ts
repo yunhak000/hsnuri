@@ -26,6 +26,8 @@ export type TJobState = {
   originalRowNumbers?: number[];
   originalWorkbookBuffer?: ArrayBuffer;
   suplinSheetName?: string;
+  // 업로드 시 엑셀명·시트명·상품약어로 판별한 톡딜 여부
+  talkDeal?: boolean;
   autoCancelledOrderCount?: number;
   manualCancelledOrderKeys?: string[];
   manualCancelledRowNumbers?: number[];
