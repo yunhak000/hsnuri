@@ -70,7 +70,7 @@ const formatWeight = ({ kg, detail }: TSpec) => kg === undefined ? "미표기" :
 export const deliverySource = (job: ProductSource) => {
   const fileName = job.originalFileName.normalize("NFC");
   if (fileName.startsWith("주문서_")) return "admin";
-  if (isSuplinSource(job) || isTalkDealFile(fileName)) return "suplin";
+  if (isSuplinSource(job) || job.talkDeal || isTalkDealFile(fileName)) return "suplin";
 };
 
 const readSource = async (job: TJobState): Promise<"admin" | "suplin" | undefined> => {

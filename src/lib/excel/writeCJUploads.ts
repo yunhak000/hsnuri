@@ -14,9 +14,9 @@ import { isTalkDealFile } from "./read";
 type TRow = Record<string, unknown>;
 type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean };
 
-const usesSuplinLayout = ({ originalFileName, suplinSheetName }: ProductSource) => {
+const usesSuplinLayout = ({ originalFileName, suplinSheetName, talkDeal }: ProductSource) => {
   const file = originalFileName.normalize("NFC");
-  return !file.startsWith("주문서_") && (Boolean(suplinSheetName) || file.includes("수플린") || isTalkDealFile(file));
+  return !file.startsWith("주문서_") && (Boolean(suplinSheetName) || file.includes("수플린") || Boolean(talkDeal) || isTalkDealFile(file));
 };
 
 /**
