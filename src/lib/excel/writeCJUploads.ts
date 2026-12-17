@@ -8,11 +8,12 @@ import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { groupShipmentRows } from "./deliveryOrder";
 import { getProductGroupName, isTalkDeal, readTalkDealOption, type ProductSource } from "./productGroup";
+import { isSabangnetHeaders } from "./orderFormat";
 import { isTalkDealFile } from "./read";
 
 
 type TRow = Record<string, unknown>;
-type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean };
+type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean; smallRows?: Set<TRow> };
 
 const usesSuplinLayout = ({ originalFileName, suplinSheetName, talkDeal }: ProductSource) => {
   const file = originalFileName.normalize("NFC");
@@ -109,6 +110,10 @@ export const buildCjGroupedRows = (
   const groups: TCjGroups = new Map();
   const withOption = source && usesSuplinLayout(source);
   if (withOption) groups.suplinLayout = true;
+  const file = source?.originalFileName.normalize("NFC") ?? "";
+  if (source?.talkDeal || isTalkDealFile(file) || isSabangnetHeaders(originalHeaders)) {
+    groups.smallRows = new Set();
+  }
 
   const append = (row: TRow, itemName: string) => {
     if (!itemName) return;
@@ -169,12 +174,13 @@ export const buildCjGroupedRows = (
       out[cjHeader] = value;
     }
 
+    if (groups.smallRows && belongsOnSmallSheet(shippingSpec(row))) groups.smallRows.add(out);
     arr.push(out);
     groups.set(itemName, arr);
   };
 
   if (output === "single") {
-    // 통합 파일은 기존 상품별 순서와 어드민 시트 분리 규칙을 유지한다.
+    // 시트 분리 전 기존 상품별 순서를 유지한다.
     for (const row of originalRows) append(row, getProductGroupName(row, source));
   } else {
     for (const [name, rows] of groupShipmentRows(originalRows, source)) {
@@ -263,6 +269,18 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
   saveAs(zipBlob, makeDatedFileName("한섬누리_CJ제출용_품목별엑셀.zip"));
 };
 
+// 제출용 품목명은 변경하지 않고 실제 선택한 규격으로 분류한다.
+const shippingSpec = (row: TRow) => {
+  const product = pickColumnText(row, ["상품명", "원본엑셀상품명"]);
+  const option = pickColumnText(row, ["옵션", "상품옵션", "옵션명"]);
+  const alias = pickColumnText(row, ["상품약어"]);
+  const item = pickColumnText(row, [ORIGINAL_ITEM_COL]);
+  const selected = readTalkDealOption(product, option) || option;
+  const weight = [selected, alias, item, product].find(value => /[0-9]\s*kg/i.test(value)) ?? "";
+  const form = [selected, alias, item, product].find(value => /세트|벌크/.test(value));
+  return weight + (form?.includes("세트") ? " 세트" : "");
+};
+
 const belongsOnSmallSheet = (itemName: string) => {
   for (const [, weight] of itemName.matchAll(/(\d+(?:\.\d+)?)\s*kg/gi)) {
     const kg = Number(weight);
@@ -274,7 +292,8 @@ const belongsOnSmallSheet = (itemName: string) => {
 export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileName = "") => {
   const rows = Array.from(groups.values()).flat();
   const workbook = new ExcelJS.Workbook();
-  if (originalFileName.startsWith("주문서_")) {
+  const suplin = groups.suplinLayout || usesSuplinLayout({ originalFileName });
+  if (originalFileName.normalize("NFC").startsWith("주문서_")) {
     const extraSmall: TRow[] = [];
     const small: TRow[] = [];
     const sorted = rows.map((row) => ({ row, itemName: toText(row.어드민품목명) }));
@@ -285,8 +304,12 @@ export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileNam
     }
     addCjWorksheet(workbook, "극소", extraSmall);
     addCjWorksheet(workbook, "소", small);
+  } else if (groups.smallRows || isTalkDealFile(originalFileName)) {
+    const small = groups.smallRows ?? new Set(rows.filter(row => belongsOnSmallSheet(toText(row.품목명))));
+    addCjWorksheet(workbook, "극소", rows.filter(row => !small.has(row)), suplin);
+    addCjWorksheet(workbook, "소", rows.filter(row => small.has(row)), suplin);
   } else {
-    addCjWorksheet(workbook, "Sheet1", rows, groups.suplinLayout || usesSuplinLayout({ originalFileName }));
+    addCjWorksheet(workbook, "Sheet1", rows, suplin);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
