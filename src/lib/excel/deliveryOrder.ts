@@ -2,10 +2,10 @@ import ExcelJS from "exceljs";
 import type { TJobState, TOriginalRow } from "@/lib/db";
 import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { pickColumnText } from "@/lib/utils/normalize";
-import { getProductGroupName, type ProductSource, getSuplinGiftGroup, isSuplinSource, isTalkDeal, readTalkDealOption } from "./productGroup";
+import { getProductGroupName, type ProductSource, getSuplinGiftGroup, isSuplinSource, readTalkDealOption } from "./productGroup";
 import { findSuplinWorksheet, isTalkDealFile } from "./read";
 
-type TChannel = "kakao" | "talkDeal" | "admin";
+type TChannel = "kakao" | "talkDeal" | "admin" | "personal";
 type TKind = "벌크" | "세트";
 type TSpec = { variety: string; kind?: TKind; kg?: number; detail?: string; brix?: number };
 type TTemplateRow = TSpec & { kind: TKind; kg: number; weight: string };
@@ -59,6 +59,7 @@ export type TDeliveryRow = {
   kakao: number;
   talkDeal: number;
   admin: number;
+  personal: number;
   newItem?: string;
 };
 
@@ -70,16 +71,20 @@ const formatWeight = ({ kg, detail }: TSpec) => kg === undefined ? "미표기" :
 export const deliverySource = (job: ProductSource) => {
   const fileName = job.originalFileName.normalize("NFC");
   if (fileName.startsWith("주문서_")) return "admin";
-  if (isSuplinSource(job) || job.talkDeal || isTalkDealFile(fileName)) return "suplin";
+  if (fileName.startsWith("개인발주_")) return "personal";
+  if (isTalkDealFile(fileName)) return "talkDeal";
+  if (fileName.includes("카카오")) return "kakao";
+  if (job.talkDeal) return "talkDeal";
+  if (isSuplinSource(job)) return "kakao";
 };
 
-const readSource = async (job: TJobState): Promise<"admin" | "suplin" | undefined> => {
+const readSource = async (job: TJobState): Promise<TChannel | undefined> => {
   const source = deliverySource(job);
   if (source) return source;
   if (job.originalWorkbookBuffer) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(job.originalWorkbookBuffer);
-    if (findSuplinWorksheet(workbook)) return "suplin";
+    if (findSuplinWorksheet(workbook)) return "kakao";
   }
 };
 
@@ -117,17 +122,21 @@ const readDetail = (text: string, citrus: boolean) => {
   return count ? `${count[1]}~${count[2]}입` : /\d+\s*입/.exec(text)?.[0].replace(/\s/g, "");
 };
 
-const classify = (row: TOriginalRow, source: "admin" | "suplin") => {
+const classify = (row: TOriginalRow, channel: TChannel) => {
   const product = normalize(pickColumnText(row, ["상품명", "원본엑셀상품명"]));
   const item = normalize(pickColumnText(row, ["품목명", "어드민품목명"]));
   const alias = normalize(pickColumnText(row, ["상품약어"]));
   const option = normalize(pickColumnText(row, ["옵션", "상품옵션", "옵션명"]));
-  const talkDealOption = readTalkDealOption(product, option);
-  const channel: TChannel = source === "admin" ? "admin" : isTalkDeal(row, talkDealOption) ? "talkDeal" : "kakao";
+  const specOption = readTalkDealOption(product, option) || option;
   const gift = channel === "kakao" && getSuplinGiftGroup(stripTags(alias), stripTags(product));
-  const input = gift ? [gift, option, item, product] : channel === "admin" ? [item, alias, option, product]
-    : channel === "talkDeal" && (talkDealOption || option) ? [talkDealOption || option]
-    : [alias, option, item, product];
+  let input = [alias, option, item, product];
+  if (gift) input = [gift, option, item, product];
+  if (channel === "admin" || channel === "personal") input = [item, alias, option, product];
+  if (channel === "talkDeal") {
+    // 규격이 완전한 옵션은 상품명의 다른 중량·등급과 섞지 않는다.
+    input = readVariety(specOption, channel) && readWeight(specOption)
+      ? [specOption] : [specOption, alias, product, item];
+  }
   const parts = input.map(stripTags).filter(Boolean);
   const variety = parts.map((part) => readVariety(part, channel)).find(Boolean) ?? "";
   const weight = parts.map(readWeight).find(Boolean);
@@ -197,14 +206,14 @@ export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => 
 
 export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
   const standardRows: TDeliveryRow[] = template.map((item) => ({
-    variety: item.variety, kind: formatKind(item), weight: item.weight, kakao: 0, talkDeal: 0, admin: 0,
+    variety: item.variety, kind: formatKind(item), weight: item.weight, kakao: 0, talkDeal: 0, admin: 0, personal: 0,
   }));
   const unknown = new Map<string, TDeliveryRow>();
   for (const job of Object.values(jobs)) {
     if (!job.originalRows.length) continue;
     const source = await readSource(job);
     if (!source) {
-      throw new Error(`${job.originalFileName}: 택배 발주양식의 출처를 판별할 수 없어요. 어드민 주문서 또는 수플린 발주서인지 확인해 주세요.`);
+      throw new Error(`${job.originalFileName}: 택배 발주양식의 출처를 판별할 수 없어요. 어드민·톡딜·카카오 원본 또는 개인발주_로 시작하는 파일인지 확인해 주세요.`);
     }
     for (const [index, row] of job.originalRows.entries()) {
       const value = pickColumnText(row, [ORIGINAL_BOX_COL, "수량"]);
@@ -219,7 +228,7 @@ export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
       }
       const custom = unknown.get(key) ?? {
         variety: spec.variety && !display.includes(spec.variety) ? `${spec.variety} · ${display}` : display,
-        kind: formatKind(spec), weight: formatWeight(spec), kakao: 0, talkDeal: 0, admin: 0, newItem: display,
+        kind: formatKind(spec), weight: formatWeight(spec), kakao: 0, talkDeal: 0, admin: 0, personal: 0, newItem: display,
       };
       custom[channel] += quantity;
       unknown.set(key, custom);

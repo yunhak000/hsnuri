@@ -1,3 +1,4 @@
+import type { TCancellationOrder } from "@/lib/excel/manualCancellation";
 import Dexie, { type Table } from "dexie";
 import type { TUnmatchedRow } from "@/lib/excel/unmatched";
 
@@ -29,6 +30,7 @@ export type TJobState = {
   // 업로드 시 엑셀명·시트명·상품약어로 판별한 톡딜 여부
   talkDeal?: boolean;
   autoCancelledOrderCount?: number;
+  manualCancellationHistory?: Omit<TCancellationOrder, "source">[];
   manualCancelledOrderKeys?: string[];
   manualCancelledRowNumbers?: number[];
   replyTrackingByOrder?: Record<string, string[]>;
