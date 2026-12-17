@@ -3,6 +3,7 @@ import type { TJobState, TOriginalRow } from "@/lib/db";
 import { ORIGINAL_BOX_COL } from "@/lib/constants/excel";
 import { pickColumnText } from "@/lib/utils/normalize";
 import { getProductGroupName, type ProductSource, getSuplinGiftGroup, isSuplinSource, readTalkDealOption } from "./productGroup";
+import { getProductMismatch, readWeight } from "./productMismatch";
 import { findSuplinWorksheet, isTalkDealFile } from "./read";
 
 type TChannel = "kakao" | "talkDeal" | "admin" | "personal";
@@ -101,14 +102,6 @@ const readVariety = (value: string, channel: TChannel) => {
   if (channel !== "admin" && /고당|\b1[23]\s*°?\s*brix/i.test(value)) return sweet;
 };
 
-const readWeight = (text: string) => {
-  const weights = new Set([...text.matchAll(/(\d+(?:\.\d+)?)\s*(kg|킬로그램|g|그램)(?![a-z])/gi)]
-    .map(([, amount, unit]) => Number(amount) / (/^(g|그램)$/i.test(unit) ? 1000 : 1)));
-  if (weights.size > 1) return { ambiguous: true };
-  const [kg] = weights;
-  return kg === undefined ? undefined : { kg };
-};
-
 const readDetail = (text: string, citrus: boolean) => {
   if (citrus) {
     if (/꼬마과|(?:^|[^a-z0-9])3s(?![a-z0-9])/i.test(text)) return "3S";
@@ -128,7 +121,8 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
   const alias = normalize(pickColumnText(row, ["상품약어"]));
   const option = normalize(pickColumnText(row, ["옵션", "상품옵션", "옵션명"]));
   const specOption = readTalkDealOption(product, option) || option;
-  const gift = channel === "kakao" && getSuplinGiftGroup(stripTags(alias), stripTags(product));
+  const mismatch = channel === "admin" || channel === "personal" ? undefined : getProductMismatch(row);
+  const gift = channel === "kakao" && !mismatch?.variety && getSuplinGiftGroup(stripTags(alias), stripTags(product));
   let input = [alias, option, item, product];
   if (gift) input = [gift, option, item, product];
   if (channel === "admin" || channel === "personal") input = [item, alias, option, product];
@@ -138,11 +132,11 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
       ? [specOption] : [specOption, alias, product, item];
   }
   const parts = input.map(stripTags).filter(Boolean);
-  const variety = parts.map((part) => readVariety(part, channel)).find(Boolean) ?? "";
+  const variety = mismatch?.variety ?? parts.map((part) => readVariety(part, channel)).find(Boolean) ?? "";
   const weight = parts.map(readWeight).find(Boolean);
-  const kg = weight && "kg" in weight ? weight.kg : undefined;
+  const kg = mismatch?.kg ?? (weight && "kg" in weight ? weight.kg : undefined);
   const brix = parts.map((part) => /\b(12|13)\s*°?\s*brix/i.exec(part)?.[1]).find(Boolean);
-  const formText = parts.find((part) => /벌크|세트/.test(part)) ?? "";
+  const formText = mismatch?.kind ?? parts.find((part) => /벌크|세트/.test(part)) ?? "";
   const ambiguousForm = formText.includes("벌크") && formText.includes("세트");
   const explicit: TKind | undefined = ambiguousForm ? undefined : /벌크/.test(formText) ? "벌크" : /세트/.test(formText) ? "세트" : undefined;
   const forceBulk = channel === "admin" && variety === tyvek;
@@ -154,7 +148,8 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
   else if (!kind && specialty.includes(variety)) kind = kg === 2 ? "벌크" : kg === 2.5 || kg === 4.5 ? "세트" : undefined;
 
   const citrus = variety === tyvek || variety === sweet;
-  const detail = parts.map((part) => readDetail(part, citrus)).find(Boolean) ?? (citrus ? royals : undefined);
+  const detailParts = mismatch?.variety ? [stripTags(product), stripTags(option)] : parts;
+  const detail = detailParts.map((part) => readDetail(part, citrus)).find(Boolean) ?? (citrus ? royals : undefined);
   const spec = { variety, kg, kind, brix: highBrix, detail };
   const match = (ambiguousForm && !forceBulk) ? -1 : template.findIndex((candidate) =>
     candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.brix === highBrix
@@ -179,7 +174,7 @@ export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => 
   }
 
   const groupName = (row: TOriginalRow) => {
-    if (!source) return getProductGroupName(row, job);
+    if (!source) return getProductMismatch(row)?.product ?? getProductGroupName(row, job);
     const { key, display } = classify(row, source);
     if (typeof key === "number") return standardNames[key];
     const existing = customNames.get(key);

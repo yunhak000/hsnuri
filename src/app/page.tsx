@@ -18,6 +18,7 @@ import {
   downloadUnmatchedExcel,
 } from "@/lib/excel/applyTrackingToOriginal";
 import { clearWorkspace, loadWorkspace, saveWorkspace, type TWorkspace } from "@/lib/db";
+import { ProductMismatchNotice } from "./ProductMismatchNotice";
 import { OriginalSelector } from "./OriginalSelector";
 import { getOriginalLabel } from "@/lib/utils/originalLabel";
 import { displayItem } from "@/lib/excel/unmatched";
@@ -28,6 +29,7 @@ import {
   type TFileFingerprint,
 } from "@/lib/utils/hash";
 import { getShipmentSummary } from "@/lib/excel/shipmentSummary";
+import { collectProductMismatches } from "@/lib/excel/productMismatch";
 import { buildDeliveryOrder } from "@/lib/excel/deliveryOrder";
 import { downloadDeliveryOrder } from "@/lib/excel/writeDeliveryOrder";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
@@ -140,6 +142,8 @@ export default function HomePage() {
     // job.originalRows는 TJobState 타입 상 unknown row일 수 있으니 여기서만 캐스팅
     return buildAggregateRows(job.originalRows as TRow[], job);
   }, [job]);
+
+  const mismatches = useMemo(() => collectProductMismatches(workspace.jobs), [workspace.jobs]);
 
   const jejuDelivery = useMemo(
     () => getJejuDeliverySummary(job?.originalRows ?? []),
@@ -587,6 +591,7 @@ export default function HomePage() {
           {/* Step 2 */}
           {step === 2 && (
             <>
+              <ProductMismatchNotice mismatches={mismatches} />
               {newDeliveryItems.length > 0 && (
                 <div ref={deliveryNoticeRef} role="status"
                   className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
