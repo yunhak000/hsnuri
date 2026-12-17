@@ -86,7 +86,8 @@ for (const source of [
     for (const books of [[single], zipped]) {
       const actual = [];
       for (const book of books) {
-        assert.equal(book.worksheets.length, 1);
+        const split = book === single && source.originalFileName.includes("톡딜");
+        assert.deepEqual(book.worksheets.map(sheet => sheet.name), split ? ["극소", "소"] : ["Sheet1"]);
         const sheet = book.worksheets[0];
         assert.equal(sheet.columnCount, 17);
         assert.deepEqual(sheet.getRow(1).values.slice(1), headers);
