@@ -6,6 +6,7 @@ import { makeDatedFileName, todayKst } from "@/lib/utils/filename";
 import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
+import { getProductMismatch } from "./productMismatch";
 import { groupShipmentRows } from "./deliveryOrder";
 import { getProductGroupName, isTalkDeal, readTalkDealOption, type ProductSource } from "./productGroup";
 import { isSabangnetHeaders } from "./orderFormat";
@@ -276,9 +277,12 @@ const shippingSpec = (row: TRow) => {
   const alias = pickColumnText(row, ["상품약어"]);
   const item = pickColumnText(row, [ORIGINAL_ITEM_COL]);
   const selected = readTalkDealOption(product, option) || option;
-  const weight = [selected, alias, item, product].find(value => /[0-9]\s*kg/i.test(value)) ?? "";
-  const form = [selected, alias, item, product].find(value => /세트|벌크/.test(value));
-  return weight + (form?.includes("세트") ? " 세트" : "");
+  const mismatch = getProductMismatch(row);
+  const specs = [selected, alias, item, product];
+  const weight = mismatch?.kg !== undefined ? `${mismatch.kg}kg`
+    : specs.find(value => /[0-9]\s*kg/i.test(value)) ?? "";
+  const form = mismatch?.kind ?? specs.find(value => /세트|벌크/.test(value));
+  return weight.replaceAll("세트", "") + (form?.includes("세트") ? " 세트" : "");
 };
 
 const belongsOnSmallSheet = (itemName: string) => {
