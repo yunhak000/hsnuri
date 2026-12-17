@@ -18,6 +18,7 @@ import {
   downloadUnmatchedExcel,
 } from "@/lib/excel/applyTrackingToOriginal";
 import { clearWorkspace, loadWorkspace, saveWorkspace, type TWorkspace } from "@/lib/db";
+import { OriginalSelector } from "./OriginalSelector";
 import { getOriginalLabel } from "@/lib/utils/originalLabel";
 import { displayItem } from "@/lib/excel/unmatched";
 import { matchWorkspace } from "@/lib/excel/matchWorkspace";
@@ -593,15 +594,8 @@ export default function HomePage() {
                   <p className="mt-1 break-words">{newDeliveryItems.join(", ")}</p>
                 </div>
               )}
-              <div className="flex flex-wrap gap-2" aria-label="CJ 제출용 원본 엑셀 선택">
-                {sourceEntries.map(([source]) => (
-                  <button key={source} type="button" aria-pressed={activeSource === source}
-                    className={`flex-1 rounded-xl px-4 py-3 font-bold ${activeSource === source ? "bg-primary text-white" : "bg-white text-[#4e5968]"}`}
-                    onClick={() => { setActiveSource(source); setAggregateCopied(false); setStep2Done(false); }}>
-                    {originalLabel(source)}
-                  </button>
-                ))}
-              </div>
+              <OriginalSelector sources={sourceEntries.map(([source]) => source)} activeSource={activeSource}
+                onSelect={(source) => { setActiveSource(source); setAggregateCopied(false); setStep2Done(false); }} />
               <p className={ui.hint}>{originalLabel(activeSource)} · {job?.originalFileName} · 총 수량 {totalQuantity.toLocaleString()}개</p>
               {jejuDelivery.hasJejuDelivery && (
                 <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-[15px] font-bold leading-relaxed text-amber-900">
