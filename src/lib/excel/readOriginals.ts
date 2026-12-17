@@ -3,19 +3,22 @@ import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { fingerprintFile, isSameFingerprint } from "@/lib/utils/hash";
 import { isTalkDealFile, readExcelFile, readOriginalWorkbook } from "./read";
-import { excludeManualCancelledRows } from "./manualCancellation";
+import { countManualCancellations, excludeManualCancelledRows } from "./manualCancellation";
 
 export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<TWorkspace> => {
   const jobs = { ...workspace.jobs };
   for (const [source, job] of Object.entries(jobs)) {
-    if (!(job.talkDeal ?? isTalkDealFile(job.originalFileName))) continue;
+    const needsHistory = countManualCancellations(job) > (job.manualCancellationHistory?.length ?? 0);
+    const refreshOrders = job.talkDeal ?? isTalkDealFile(job.originalFileName);
+    if (!refreshOrders && !(needsHistory && job.originalWorkbookBuffer)) continue;
     if (!job.originalWorkbookBuffer) {
       throw new Error(`${job.originalFileName}: 저장된 원본 파일이 없습니다. 1단계에서 다시 업로드해 주세요.`);
     }
     const { headers, rows, rowNumbers, autoCancelledOrderCount, talkDeal } = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
-    jobs[source] = excludeManualCancelledRows({
+    const restored = excludeManualCancelledRows({
       ...job, originalHeaders: headers, originalRows: rows, originalRowNumbers: rowNumbers, autoCancelledOrderCount, talkDeal,
     });
+    jobs[source] = refreshOrders ? restored : { ...job, manualCancellationHistory: restored.manualCancellationHistory };
   }
   return { ...workspace, jobs };
 };

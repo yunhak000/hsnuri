@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { TWorkspace } from "@/lib/db";
-import { findCancellationOrders, type TCancellationSelection } from "@/lib/excel/manualCancellation";
+import { countManualCancellations, type TCancellationOrder, findCancellationOrders, type TCancellationSelection } from "@/lib/excel/manualCancellation";
 
 type TProps = {
   jobs: TWorkspace["jobs"];
@@ -18,6 +18,18 @@ export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange
   const [selected, setSelected] = useState<number[]>([]);
   const [notice, setNotice] = useState("");
   const results = useMemo(() => findCancellationOrders(jobs, searched), [jobs, searched]);
+  const total = Object.values(jobs).reduce((sum, job) => sum + countManualCancellations(job), 0);
+  const renderOrder = ({ source, orderKey, rowNumber, rows }: TCancellationOrder) => (
+    <span className="min-w-0 break-words text-sm">
+      <span className="block font-bold text-[#191f28]">{orderKey || `원본 ${rowNumber}행 (주문번호 없음)`} · {sourceLabel(source)}</span>
+      <span className="block text-xs text-[#6b7684]">{jobs[source].originalFileName}</span>
+      {rows.map((row, rowIndex) => (
+        <span className="mt-1 block text-[#4e5968]" key={rowIndex}>
+          {[row.recipient && `받는 분 ${row.recipient}`, row.buyer && `주문자 ${row.buyer}`, row.address, row.item].filter(Boolean).join(" · ")}
+        </span>
+      ))}
+    </span>
+  );
   const updateSelection = (next: number[]) => {
     setSelected(next);
     onPendingChange(next.length > 0);
@@ -57,15 +69,7 @@ export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange
                 <input type="checkbox" checked={selected.includes(index)} disabled={disabled}
                   className="mt-1 size-4 shrink-0 accent-primary"
                   onChange={(event) => updateSelection(event.target.checked ? [...selected, index] : selected.filter((item) => item !== index))} />
-                <span className="min-w-0 break-words text-sm">
-                  <span className="block font-bold text-[#191f28]">{orderKey || `원본 ${rowNumber}행 (주문번호 없음)`} · {sourceLabel(source)}</span>
-                  <span className="block text-xs text-[#6b7684]">{jobs[source].originalFileName}</span>
-                  {rows.map((row, rowIndex) => (
-                    <span className="mt-1 block text-[#4e5968]" key={rowIndex}>
-                      {[row.recipient && `받는 분 ${row.recipient}`, row.buyer && `주문자 ${row.buyer}`, row.address, row.item].filter(Boolean).join(" · ")}
-                    </span>
-                  ))}
-                </span>
+                {renderOrder({ source, orderKey, rowNumber, rows })}
               </label>
             ))}
           </div>
@@ -77,11 +81,24 @@ export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange
               updateSelection([]);
               setQuery("");
               setSearched("");
-              setNotice(`${orders.length}건의 출고 취소를 확인했어요.`);
+              setNotice(`이번에 ${orders.length}건을 취소했어요. 누적 ${total + orders.length}건입니다.`);
             }}>
             {selected.length ? `${selected.length}건 출고 취소 확인` : "출고 취소 확인"}
           </button>
         </>
+      )}
+      {total > 0 && (
+        <details open className="rounded-xl bg-[#f2f4f6] p-3">
+          <summary className="cursor-pointer text-sm font-bold text-[#191f28]">수동 출고 취소 내역 · 누적 {total}건</summary>
+          <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+            {Object.entries(jobs).flatMap(([source, job]) =>
+              job.manualCancellationHistory?.map(order => (
+                <li className="rounded-lg bg-white p-3" key={JSON.stringify([source, order.orderKey || order.rowNumber])}>
+                  {renderOrder({ source, ...order })}
+                </li>
+              )) ?? [])}
+          </ul>
+        </details>
       )}
     </section>
   );

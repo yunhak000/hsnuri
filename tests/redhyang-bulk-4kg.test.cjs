@@ -39,6 +39,8 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   const rows = await buildDeliveryOrder({
     suplin: { originalFileName: "수플린.xlsx", originalRows: [
       order, { 상품약어: "레드향 벌크 4kg (22~24입)", 수량: 2 },
+    ] },
+    talk: { originalFileName: "톡딜.xlsx", originalRows: [
       { 쇼핑몰명: "톡딜", 옵션: "중량: 레드향 벌크 4kg", 수량: 3 },
     ] },
     admin: { originalFileName: "주문서_테스트.xlsx", originalRows: [{ 품목명: "레드향 벌크 4kg", 박스수량: 4 }] },
@@ -53,8 +55,8 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   assert.equal(sheet.getCell("A22").master.address, "A21");
   assert.equal(sheet.getCell("B22").master.address, "B21");
   assert.equal(sheet.getCell("C22").text, "4kg(22~24입)");
-  assert.deepEqual(sheet.getCell("D22").value, { formula: "SUM(E22:G22)", result: 10 });
-  assert.deepEqual(sheet.getRow(22).values.slice(5), [3, 3, 4]);
+  assert.deepEqual(sheet.getCell("D22").value, { formula: "SUM(E22:H22)", result: 10 });
+  assert.deepEqual(sheet.getRow(22).values.slice(5), [3, 3, 4, 0]);
   assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(D5:D34)", result: 10 });
 });
 

@@ -54,7 +54,7 @@ test("수플린 101224를 기존 타이벡 세트에 합산하고 신규 품목�
   const delivery = await buildDeliveryOrder(jobs);
   assert.deepEqual(delivery.filter((row) => row.newItem), []);
   assert.deepEqual(delivery.filter((row) => row.kakao), [
-    { variety: "타이벡감귤", kind: "세트", weight: "3kg(S~M)", kakao: 5, talkDeal: 0, admin: 0 },
+    { variety: "타이벡감귤", kind: "세트", weight: "3kg(S~M)", kakao: 5, talkDeal: 0, admin: 0, personal: 0 },
   ]);
 });
 
@@ -91,7 +91,7 @@ test("어드민과 톡딜에 수플린 카카오 세트 규칙을 적용하지 �
   const talk = { ...rows[0], 옵션: "중량: 타이벡감귤 2kg 소과" };
   const admin = { originalFileName: "주문서_어드민.xlsx" };
   assert.equal(buildAggregateRows([rows[0]], admin)[0].itemName, alias + " / 로얄과");
-  assert.deepEqual([...buildCjGroupedRows([], [talk], source).keys()], ["타이벡감귤_벌크_2kg(2S)"]);
-  const delivery = await buildDeliveryOrder({ job: { ...source, originalRows: [talk] } });
+  assert.deepEqual([...buildCjGroupedRows([], [talk], { ...source, talkDeal: true }).keys()], ["타이벡감귤_벌크_2kg(2S)"]);
+  const delivery = await buildDeliveryOrder({ job: { ...source, talkDeal: true, originalRows: [talk] } });
   assert.equal(delivery.find((row) => row.talkDeal).weight, "2kg(2S)");
 });

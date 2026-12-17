@@ -4,7 +4,7 @@ import { normalizeHeader, pickColumnText, toText } from "@/lib/utils/normalize";
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 
 export type TCancellationSelection = { source: string; orderKey: string; rowNumber?: number };
-type TCancellationOrder = TCancellationSelection & {
+export type TCancellationOrder = TCancellationSelection & {
   rows: ReturnType<typeof getCancellationOrderDetails>[];
 };
 
@@ -53,10 +53,24 @@ export const excludeManualCancelledRows = (job: TJobState): TJobState => {
   const cancelledRows = new Set(job.manualCancelledRowNumbers);
   if (!keys.size && !cancelledRows.size) return job;
   const rowNumbers = job.originalRowNumbers;
+  const history = new Map((job.manualCancellationHistory ?? []).map(order => [order.orderKey || order.rowNumber, order]));
+  const removed = new Map<string | number, Omit<TCancellationOrder, "source">>();
   const retained = job.originalRows.map((row, index) => ({ row, index }))
-    .filter(({ row, index }) => !keys.has(getOriginalOrderKey(row)) && !cancelledRows.has(rowNumbers?.[index] ?? -1));
+    .filter(({ row, index }) => {
+      const orderKey = getOriginalOrderKey(row);
+      const rowNumber = rowNumbers?.[index];
+      if (!keys.has(orderKey) && !cancelledRows.has(rowNumber ?? -1)) return true;
+      const id = orderKey || rowNumber;
+      if (id === undefined) return true;
+      const order = removed.get(id) ?? { orderKey, rowNumber, rows: [] };
+      order.rows.push(getCancellationOrderDetails(row));
+      removed.set(id, order);
+      return false;
+    });
+  for (const [id, order] of removed) history.set(id, order);
   return {
     ...job,
+    manualCancellationHistory: [...history.values()],
     originalRows: retained.map(({ row }) => row),
     originalRowNumbers: rowNumbers && retained.map(({ index }) => rowNumbers[index]),
   };

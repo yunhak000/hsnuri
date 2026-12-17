@@ -54,7 +54,7 @@ test("delivery workbook applies compact black typography and borders while prese
     assert.equal(sheet.getCell(address).alignment.horizontal, "center", address);
     assert.equal(sheet.getCell(address).numFmt, "#,##0;-#,##0;;@", address);
   }
-  assert.equal(sheet.getCell("D5").formula, "SUM(E5:G5)");
+  assert.equal(sheet.getCell("D5").formula, "SUM(E5:H5)");
   assert.equal(sheet.getCell("D5").result, 0);
   assert.equal(sheet.getCell("F35").formula, "SUM(F5:F34)");
   assert.equal(sheet.getCell("F35").result, 0);
@@ -66,12 +66,12 @@ test("delivery workbook applies compact black typography and borders while prese
   expectBorder("A4", "left", "thick");
   expectBorder("E5", "bottom", "thin");
   expectBorder("F5", "right", "thin");
-  expectBorder("G5", "right", "thick");
+  expectBorder("H5", "right", "thick");
   expectBorder("A18", "left", "thick");
   expectBorder("A35", "bottom", "thick");
   expectBorder("C35", "bottom", "thick");
   expectBorder("G35", "bottom", "thick");
-  expectBorder("G35", "right", "thick");
+  expectBorder("H35", "right", "thick");
 
   assert.equal(sheet.getRow(3).height, 5);
   assert.equal(sheet.getRow(5).height, 15.5);

@@ -74,5 +74,5 @@ test("상품약어로 판별한 톡딜은 취소 시트 주문을 제외하고 �
   assert.equal(result.autoCancelledOrderCount, 1);
   const source = { originalFileName: "주문.xlsx", talkDeal: true };
   assert.equal(buildCjGroupedRows(result.headers, result.rows, source).suplinLayout, true);
-  assert.equal(deliverySource(source), "suplin");
+  assert.equal(deliverySource(source), "talkDeal");
 });

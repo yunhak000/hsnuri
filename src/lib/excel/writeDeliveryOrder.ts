@@ -39,16 +39,16 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   const workbook = new ExcelJS.Workbook();
   workbook.calcProperties.fullCalcOnLoad = true;
   const sheet = workbook.addWorksheet("전체", { views: [{ showGridLines: false }] });
-  sheet.columns = [24, 12, 21, 10, 12, 12, 12].map((width) => ({ width }));
+  sheet.columns = [24, 12, 21, 10, 12, 12, 12, 12].map((width) => ({ width }));
 
-  sheet.mergeCells("A1:G1");
+  sheet.mergeCells("A1:H1");
   const dateCell = sheet.getCell("A1");
   dateCell.value = { formula: "TODAY()", result: excelDate };
   dateCell.numFmt = "yyyy-mm-dd";
   dateCell.font = { name: fontName, size: 12, color: { argb: black } };
   dateCell.alignment = { horizontal: "center", vertical: "middle" };
   sheet.getRow(1).height = 17;
-  sheet.mergeCells("A2:G2");
+  sheet.mergeCells("A2:H2");
   const title = sheet.getCell("A2");
   title.value = "택 배 발 주(전체)";
   title.alignment = { horizontal: "center", vertical: "middle" };
@@ -56,8 +56,8 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   sheet.getRow(2).height = 22;
   sheet.getRow(3).height = 5;
 
-  sheet.getRow(4).values = ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민"];
-  const totals = { kakao: 0, talkDeal: 0, admin: 0 };
+  sheet.getRow(4).values = ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민", "개인발주"];
+  const totals = { kakao: 0, talkDeal: 0, admin: 0, personal: 0 };
   const varieties = new Map<string, { start: number; end: number }>();
   const kinds = new Map<string, { start: number; end: number }>();
   const extend = (groups: typeof varieties, key: string, line: number) => {
@@ -67,16 +67,17 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   };
   for (const [index, row] of rows.entries()) {
     const line = firstDataRow + index;
-    const result = row.kakao + row.talkDeal + row.admin;
+    const result = row.kakao + row.talkDeal + row.admin + row.personal;
     sheet.getRow(line).values = [
       row.variety, row.kind, row.weight,
-      { formula: `SUM(E${line}:G${line})`, result }, row.kakao, row.talkDeal, row.admin,
+      { formula: `SUM(E${line}:H${line})`, result }, row.kakao, row.talkDeal, row.admin, row.personal,
     ];
     totals.kakao += row.kakao;
     totals.talkDeal += row.talkDeal;
     totals.admin += row.admin;
+    totals.personal += row.personal;
     const color = row.newItem ? "FFFFF3CD" : colors[row.variety];
-    if (color) for (let column = 1; column <= 7; column += 1) sheet.getCell(line, column).fill = fill(color);
+    if (color) for (let column = 1; column <= 8; column += 1) sheet.getCell(line, column).fill = fill(color);
     if (row.newItem) {
       // 이 폭에서는 한글 약 16자가 한 줄에 들어간다. 영문·숫자·공백은 폭이 더 좁다.
       const displayWidth = Array.from(row.variety).reduce((width, char) =>
@@ -88,7 +89,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
       extend(kinds, `${row.variety}/${row.kind}`, line);
     }
   }
-  const totalBoxes = totals.kakao + totals.talkDeal + totals.admin;
+  const totalBoxes = totals.kakao + totals.talkDeal + totals.admin + totals.personal;
   if (!Number.isSafeInteger(totalBoxes)) {
     throw new Error("택배 발주양식의 총 박스 수가 정확하게 저장할 수 있는 정수 범위를 넘었어요.");
   }
@@ -102,7 +103,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   const totalLine = firstDataRow + rows.length;
   sheet.mergeCellsWithoutStyle(`A${totalLine}:C${totalLine}`);
   sheet.getCell(`A${totalLine}`).value = "총계";
-  for (const [column, result] of [["D", totalBoxes], ["E", totals.kakao], ["F", totals.talkDeal], ["G", totals.admin]] as const) {
+  for (const [column, result] of [["D", totalBoxes], ["E", totals.kakao], ["F", totals.talkDeal], ["G", totals.admin], ["H", totals.personal]] as const) {
     sheet.getCell(`${column}${totalLine}`).value = { formula: `SUM(${column}${firstDataRow}:${column}${totalLine - 1})`, result };
   }
 
@@ -114,7 +115,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
     const item = rows[line - firstDataRow];
     const row = sheet.getRow(line);
     row.height ??= isBand ? 17 : 15.5;
-    for (let column = 1; column <= 7; column += 1) {
+    for (let column = 1; column <= 8; column += 1) {
       const cell = row.getCell(column);
       const isItemLabel = !isBand && column <= 3;
       cell.font = { name: fontName, size: isItemLabel ? 11 : 10, bold: isBand || isItemLabel, color: { argb: black } };
@@ -126,7 +127,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
         top: line === 4 ? frame : !mergedGroup || line === mergedGroup.start ? grid : undefined,
         bottom: isTotal ? frame : !mergedGroup || line === mergedGroup.start || line === mergedGroup.end ? grid : undefined,
         left: column === 1 ? frame : isTotal && column <= 3 ? undefined : grid,
-        right: column === 7 ? frame : isTotal && column === 2 ? undefined : grid,
+        right: column === 8 ? frame : isTotal && column === 2 ? undefined : grid,
       };
       if (column >= 4 && line > 4) cell.numFmt = quantityFormat;
       if (isBand) cell.fill = fill(line === 4 ? "FFF5F5F5" : "FFFFEAA7");

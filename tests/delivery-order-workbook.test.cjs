@@ -120,13 +120,13 @@ test("new products retain box quantities above the totals with styles and numeri
   assert.equal(sheet.getCell("A2").alignment.horizontal, "center");
   assert.equal(sheet.getColumn("G").hidden, false);
   assert.equal(sheet.getCell("G5").value, 0);
-  assert.deepEqual(sheet.getRow(4).values.slice(1), ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민"]);
+  assert.deepEqual(sheet.getRow(4).values.slice(1), ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민", "개인발주"]);
   assert.equal(sheet.getCell("A6").master.address, "A5");
   assert.equal(sheet.getCell("A20").master.address, "A7");
   for (const [line, color] of [[21, "FFFADBD8"], [25, "FFD9EAD3"], [29, "FFFFF2CC"], [33, "FFFCE5CD"], [35, "FFFFF3CD"]]) {
     assert.equal(sheet.getCell(`D${line}`).fill.fgColor.argb, color);
   }
-  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(E35:G35)", result: 20 });
+  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(E35:H35)", result: 20 });
   assert.deepEqual(sheet.getCell("D36").value, { formula: "SUM(D5:D35)", result: 54 });
   assert.deepEqual(sheet.getCell("E36").value, { formula: "SUM(E5:E35)", result: 33 });
   assert.deepEqual(sheet.getCell("G36").value, { formula: "SUM(G5:G35)", result: 21 });
@@ -135,7 +135,7 @@ test("new products retain box quantities above the totals with styles and numeri
   const zip = await JSZip.loadAsync(buffer);
   const xml = await zip.file("xl/worksheets/sheet1.xml").async("string");
   assert.match(xml, /<c r="A1"[^>]*><f>TODAY\(\)<\/f><v>46367<\/v><\/c>/);
-  assert.match(xml, /<c r="D5"[^>]*><f>SUM\(E5:G5\)<\/f><v>0<\/v><\/c>/);
+  assert.match(xml, /<c r="D5"[^>]*><f>SUM\(E5:H5\)<\/f><v>0<\/v><\/c>/);
   assert.match(xml, /<c r="D36"[^>]*><f>SUM\(D5:D35\)<\/f><v>54<\/v><\/c>/);
 });
 

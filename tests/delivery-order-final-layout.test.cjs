@@ -41,7 +41,8 @@ const fixture = {
       { 품목명: "제주도 서귀포 노지감귤 로얄과(2S~M) 2.5kg (최소 11brix 이상)", 박스수량: 2 },
     ],
   },
-  mixedSuplin: {
+  talk: {
+    talkDeal: true,
     originalFileName: "주문서확인처리.xlsx",
     originalRows: [
       { 상품명: "고당도 타이벡 감귤 소과/로얄과/중과 5kg 외 / 중량: 타이벡감귤 3kg (로얄과/S-M)", 수량: 202 },
@@ -49,6 +50,9 @@ const fixture = {
       { 상품명: "고당도 타이벡 감귤 3kg 외", 옵션: "중량: 타이벡감귤 2kg (소과/2S)", 수량: 20 },
       { 상품명: "고당도 타이벡 감귤 3kg 외", 옵션: "타이벡감귤 2kg (로얄과/S~M)", 매출처: "카카오 톡딜", 쇼핑몰명: "카카오톡스토어", 수량: 6 },
       { 상품명: "고당도 타이벡 감귤 소과/로얄과/중과 5kg 외", 옵션: "중량: 타이벡감귤 3kg (중과/M-L)", 수량: 22 },
+    ],
+  },
+  kakao: { originalFileName: "수플린.xlsx", originalRows: [
       { 상품약어: "[재출고] [수플린] 고당도 제주직송 타이벡 감귤 1.5KG (로얄과/11brix 이상)", 상품명: "감귤 2.5kg 외", 옵션: "단품", 수량: 55 },
       { 상품약어: "[수플린] 고당도 제주직송 타이벡 감귤 2.5KG (로얄과/11brix 이상)", 상품명: "감귤 3kg 외", 옵션: "단품", 수량: 140 },
     ],
@@ -79,8 +83,10 @@ test("the eleven reported rows use the final template, including separate Kakao,
 test("the final layout has all 30 rows, the reference cell blocks and a saved total for each channel", async () => {
   const rows = await buildDeliveryOrder({
     ...fixture,
-    extra: { originalFileName: "수플린.xlsx", originalRows: [
+    extra: { originalFileName: "톡딜.xlsx", originalRows: [
       { 판매처: "카카오 톡딜", 상품명: "카라향 6kg", 수량: 4 },
+    ] },
+    extraKakao: { originalFileName: "수플린.xlsx", originalRows: [
       { 상품명: "한라봉 세트 2.5kg 7~11입", 수량: 3 },
     ] },
   });
@@ -108,6 +114,6 @@ test("the final layout has all 30 rows, the reference cell blocks and a saved to
   assert.equal(sheet.getCell("C27").text, "2.5kg(9~13입)");
   assert.equal(sheet.getCell("E27").value, 3);
   assert.equal(sheet.getCell("C34").text, "4.5kg");
-  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(E35:G35)", result: 4 });
+  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(E35:H35)", result: 4 });
   assert.deepEqual(["D", "E", "F", "G"].map((column) => sheet.getCell(`${column}36`).result), [475, 198, 261, 16]);
 });
