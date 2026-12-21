@@ -45,7 +45,7 @@ const asTable = sheet => {
   return sheet.getSheetValues().slice(2).map(cells => [cells[orderColumn], cells.at(-1)]);
 };
 
-test("수플린 통합 엑셀은 품목을 가로질러 날짜순으로 정렬하고 R열에 요청일을 저장한다", async () => {
+test("수플린 통합 엑셀은 품목 안에서 날짜순으로 정렬하고 R열에 요청일을 저장한다", async () => {
   const rows = [
     row("late", "2027.1.2"),
     row("early-other-item", new Date("2026-12-22T00:00:00Z"), "레드향 벌크 2kg"),
