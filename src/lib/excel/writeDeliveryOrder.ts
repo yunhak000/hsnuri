@@ -108,6 +108,10 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   }
 
   const grid: Partial<ExcelJS.Border> = { style: "thin", color: { argb: black } };
+  const divider: Partial<ExcelJS.Border> = { style: "double", color: { argb: black } };
+  const startsVariety = (line: number) =>
+    line > firstDataRow && line < totalLine
+    && rows[line - firstDataRow - 1].variety !== rows[line - firstDataRow].variety;
   const frame: Partial<ExcelJS.Border> = { style: "thick", color: { argb: black } };
   for (let line = 4; line <= totalLine; line += 1) {
     const isTotal = line === totalLine;
@@ -123,9 +127,11 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
       const mergedGroup = item && !item.newItem
         ? column === 1 ? varieties.get(item.variety) : column === 2 ? kinds.get(`${item.variety}/${item.kind}`) : undefined
         : undefined;
+      // The merged cell anchor also carries the border of the range's last row.
+      const bottomLine = mergedGroup && line === mergedGroup.start ? mergedGroup.end : line;
       cell.border = {
-        top: line === 4 ? frame : !mergedGroup || line === mergedGroup.start ? grid : undefined,
-        bottom: isTotal ? frame : !mergedGroup || line === mergedGroup.start || line === mergedGroup.end ? grid : undefined,
+        top: line === 4 ? frame : startsVariety(line) ? divider : !mergedGroup || line === mergedGroup.start ? grid : undefined,
+        bottom: isTotal ? frame : startsVariety(bottomLine + 1) ? divider : !mergedGroup || line === mergedGroup.start || line === mergedGroup.end ? grid : undefined,
         left: column === 1 ? frame : isTotal && column <= 3 ? undefined : grid,
         right: column === 8 ? frame : isTotal && column === 2 ? undefined : grid,
       };
