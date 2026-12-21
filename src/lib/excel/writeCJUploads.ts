@@ -15,7 +15,7 @@ import { isTalkDealFile } from "./read";
 
 
 type TRow = Record<string, unknown>;
-type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean; smallRows?: Set<TRow>; deliveryRequestRows?: TRow[] };
+type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean; smallRows?: Set<TRow>; includeDeliveryRequest?: boolean };
 
 const deliveryRequestHeader = "★카카오선물하기배송요청일★";
 
@@ -27,16 +27,22 @@ const deliveryRequestValue = (row: TRow) => {
   }
   // ExcelJS reads unformatted Excel dates as serial numbers.
   if (/^\d{5}(?:\.\d+)?$/.test(value)) {
-    const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(value)) * 86_400_000);
-    return formatExcelDateTime(date).slice(0, 10);
+    const serial = Number(value);
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86_400_000));
+    const formatted = formatExcelDateTime(date);
+    return Number.isInteger(serial) ? formatted.slice(0, 10) : formatted;
   }
   return value;
 };
 
 const deliveryRequestSortKey = (value: unknown) => {
-  const date = toText(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
-  return formatExcelDateTime(new Date(`${date}T00:00:00Z`)).slice(0, 10) === date ? date : "";
+  const text = toText(value).trim();
+  const shortDate = /^\d{1,2}[/.-]\d{1,2}(?:\s|$)/.test(text);
+  const normalized = shortDate ? normalizeDateTimeText(`${todayKst().slice(0, 4)}-${text}`) : text;
+  if (!/^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?$/.test(normalized)) return "";
+  const timestamp = normalized.length === 10 ? `${normalized} 00:00:00` : normalized;
+  const parsed = new Date(timestamp.replace(" ", "T") + "Z");
+  return formatExcelDateTime(parsed) === timestamp ? timestamp : "";
 };
 
 const sortByDeliveryRequest = (rows: TRow[]) => rows.map(row => ({
@@ -141,7 +147,7 @@ export const buildCjGroupedRows = (
   const file = source?.originalFileName.normalize("NFC") ?? "";
   if (!/^(주문서_|개인발주_)/.test(file)
     && originalHeaders.some(header => normalizeHeader(header) === deliveryRequestHeader)) {
-    groups.deliveryRequestRows = [];
+    groups.includeDeliveryRequest = true;
   }
   if (source?.talkDeal || isTalkDealFile(file) || isSabangnetHeaders(originalHeaders)) {
     groups.smallRows = new Set();
@@ -208,17 +214,15 @@ export const buildCjGroupedRows = (
       out[cjHeader] = value;
     }
 
-    if (groups.deliveryRequestRows) {
+    if (groups.includeDeliveryRequest) {
       out[deliveryRequestHeader] = deliveryRequestValue(row);
-      groups.deliveryRequestRows.push(out);
     }
     if (groups.smallRows && belongsOnSmallSheet(shippingSpec(row))) groups.smallRows.add(out);
     arr.push(out);
     groups.set(itemName, arr);
   };
 
-  if (output === "single") {
-    // 시트 분리 전 기존 상품별 순서를 유지한다.
+  if (output === "single" && !groups.includeDeliveryRequest) {
     for (const row of originalRows) append(row, getProductGroupName(row, source));
   } else {
     for (const [name, rows] of groupShipmentRows(originalRows, source)) {
@@ -226,6 +230,10 @@ export const buildCjGroupedRows = (
     }
   }
 
+  // 품목별로 정렬한 뒤 합치면 시트를 나눌 때도 같은 품목이 붙어 있다.
+  if (groups.includeDeliveryRequest) {
+    for (const [name, rows] of groups) groups.set(name, sortByDeliveryRequest(rows));
+  }
   return groups;
 };
 
@@ -270,11 +278,10 @@ const addCjWorksheet = (
   ws.columns = headers.map((header) => ({
     header, width: header === deliveryRequestHeader ? 32 : header.length > 8 ? 18 : 14,
   }));
-  const orderedRows = includeDeliveryRequest ? sortByDeliveryRequest(rows) : rows;
   if (suplinLayout) {
-    addSuplinRows(ws, orderedRows, includeDeliveryRequest);
+    addSuplinRows(ws, rows, includeDeliveryRequest);
   } else {
-    for (const row of orderedRows) ws.addRow(headers.map((header) => toText(row[header])));
+    for (const row of rows) ws.addRow(headers.map((header) => toText(row[header])));
   }
 
   ws.getRow(1).font = { bold: true };
@@ -295,7 +302,7 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
 
   for (const [itemName, rows] of entries) {
     const workbook = new ExcelJS.Workbook();
-    addCjWorksheet(workbook, "Sheet1", rows, groups.suplinLayout, Boolean(groups.deliveryRequestRows));
+    addCjWorksheet(workbook, "Sheet1", rows, groups.suplinLayout, Boolean(groups.includeDeliveryRequest));
     const buf = await workbook.xlsx.writeBuffer();
 
     const baseSafe = sanitizeFileName(itemName, "품목");
@@ -338,8 +345,8 @@ const belongsOnSmallSheet = (itemName: string) => {
 };
 
 export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileName = "") => {
-  const rows = groups.deliveryRequestRows ?? Array.from(groups.values()).flat();
-  const includeDeliveryRequest = Boolean(groups.deliveryRequestRows);
+  const rows = Array.from(groups.values()).flat();
+  const includeDeliveryRequest = Boolean(groups.includeDeliveryRequest);
   const workbook = new ExcelJS.Workbook();
   const suplin = groups.suplinLayout || usesSuplinLayout({ originalFileName });
   if (originalFileName.normalize("NFC").startsWith("주문서_")) {
