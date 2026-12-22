@@ -49,7 +49,7 @@ test("하우스 감귤 1.5kg 세트와 한라봉 벌크 4kg은 신규 품목 없
   assert.deepEqual(rows.filter((row) => row.newItem), []);
   assert.equal(rows.find((row) => row.variety === "타이벡감귤" && row.kind === "세트" && row.weight === "1.5kg(S~M)").kakao, 4);
   const halabongRows = rows.filter((row) => row.variety === "한라봉" && row.kind === "벌크").map((row) => [row.weight, row.kakao]);
-  assert.deepEqual(halabongRows, [["2kg(8~11입)", 0], ["4kg(16~22입)", 2]]);
+  assert.deepEqual(halabongRows, [["2kg(8~11입)", 0], ["2.5kg(9~13입)", 0], ["4kg(16~22입)", 2]]);
 });
 test("하우스 감귤 1.5kg 세트는 집계와 CJ ZIP에서도 타이벡 세트 1.5kg과 같은 파일로 묶인다", () => {
   const groups = buildCjGroupedRows([], [houseGift, tyvekGift, halabong], source);

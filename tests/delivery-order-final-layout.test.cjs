@@ -80,7 +80,7 @@ test("the eleven reported rows use the final template, including separate Kakao,
   }
 });
 
-test("the final layout has all 30 rows, the reference cell blocks and a saved total for each channel", async () => {
+test("the final layout has all 31 rows, the reference cell blocks and a saved total for each channel", async () => {
   const rows = await buildDeliveryOrder({
     ...fixture,
     extra: { originalFileName: "톡딜.xlsx", originalRows: [
@@ -90,17 +90,17 @@ test("the final layout has all 30 rows, the reference cell blocks and a saved to
       { 상품명: "한라봉 세트 2.5kg 7~11입", 수량: 3 },
     ] },
   });
-  assert.equal(rows.length, 31);
+  assert.equal(rows.length, 32);
   assert.deepEqual(rows.filter((row) => row.newItem).map((row) => [row.newItem, row.talkDeal]), [["카라향 6kg", 4]]);
   await downloadDeliveryOrder(rows, new Date("2026-12-11T01:00:00Z"));
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = workbook.getWorksheet("전체");
-  assert.deepEqual(Array.from({ length: 30 }, (_, index) => sheet.getCell(index + 5, 3).text), [
+  assert.deepEqual(Array.from({ length: 31 }, (_, index) => sheet.getCell(index + 5, 3).text), [
     "2.5(S~M)", "3kg(S~M)",
     "1.5(S~M)", "2kg(2S)", "2kg(S~M)", "2kg(2L)", "2.5(S~M)", "3kg(S~M)", "3kg(2L)",
     "4.5kg(3S)", "4.5kg(S~M)", "4.5kg(2L)", "5kg(S~M)", "9kg(S~M)", "1.5kg(S~M)", "3kg(S~M)",
-    "2kg(9~12입)", "4kg(22~24입)", "2.5kg(7~11입)", "4.5kg(13~18입)", "2kg(8~11입)", "4kg(16~22입)", "2.5kg(9~13입)", "4.5kg(12~16입)",
+    "2kg(9~12입)", "4kg(22~24입)", "2.5kg(7~11입)", "4.5kg(13~18입)", "2kg(8~11입)", "2.5kg(9~13입)", "4kg(16~22입)", "2.5kg(9~13입)", "4.5kg(12~16입)",
     "2kg(10~15입)", "2.5kg(10~15입)", "2.5kg(9~13입)", "4.5kg(15~21입)", "2.5kg", "4.5kg",
   ]);
   assert.equal(sheet.getCell("G2").master.address, "A2");
@@ -111,9 +111,9 @@ test("the final layout has all 30 rows, the reference cell blocks and a saved to
   assert.equal(sheet.getCell("C7").font.color.argb, "FF000000");
   assert.equal(sheet.getCell("C8").fill.fgColor.argb, "FFFFFF00");
   assert.equal(sheet.getCell("C14").fill.fgColor.argb, "FF00B0F0");
-  assert.equal(sheet.getCell("C27").text, "2.5kg(9~13입)");
-  assert.equal(sheet.getCell("E27").value, 3);
-  assert.equal(sheet.getCell("C34").text, "4.5kg");
-  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(E35:H35)", result: 4 });
-  assert.deepEqual(["D", "E", "F", "G"].map((column) => sheet.getCell(`${column}36`).result), [475, 198, 261, 16]);
+  assert.equal(sheet.getCell("C28").text, "2.5kg(9~13입)");
+  assert.equal(sheet.getCell("E28").value, 3);
+  assert.equal(sheet.getCell("C35").text, "4.5kg");
+  assert.deepEqual(sheet.getCell("D36").value, { formula: "SUM(E36:H36)", result: 4 });
+  assert.deepEqual(["D", "E", "F", "G"].map((column) => sheet.getCell(`${column}37`).result), [475, 198, 261, 16]);
 });
