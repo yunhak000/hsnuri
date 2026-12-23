@@ -20,8 +20,9 @@ const makeRow = (
   variety: string, kind: TKind, kg: number, detail: string | undefined, weight: string, brix?: number,
 ): TTemplateRow => ({ variety, kind, kg, detail, weight, brix });
 
-const template = [
+const baseTemplate = [
   makeRow(sweet, "벌크", 2.5, royals, "2.5(S~M)", 12),
+  makeRow(sweet, "세트", 1.5, royals, "1.5kg(S~M)", 13),
   makeRow(sweet, "세트", 3, royals, "3kg(S~M)", 13),
   makeRow(tyvek, "벌크", 1.5, royals, "1.5(S~M)"),
   makeRow(tyvek, "벌크", 2, "2S", "2kg(2S)"),
@@ -116,7 +117,27 @@ const readDetail = (text: string, citrus: boolean) => {
   return count ? `${count[1]}~${count[2]}입` : /\d+\s*입/.exec(text)?.[0].replace(/\s/g, "");
 };
 
-const classify = (row: TOriginalRow, channel: TChannel) => {
+const sweetGiftWeight = (item: string) => {
+  if (!/타이벡\s*감귤\s*선물\s*세트/.test(item) || !/\b13\s*°?\s*brix/i.test(item)
+    || /벌크|\b12\s*°?\s*brix/i.test(item) || (readDetail(item, true) ?? royals) !== royals) return;
+  const kg = readWeight(item)?.kg;
+  if (kg && Number.isFinite(kg)) return kg;
+};
+
+// 같은 어드민 선물세트의 추가 중량은 이번 산출물에서만 기본 규격 사이에 넣는다.
+const deliveryTemplate = (adminRows: TOriginalRow[]) => {
+  const template = [...baseTemplate];
+  for (const row of adminRows) {
+    const kg = sweetGiftWeight(stripTags(pickColumnText(row, ["품목명", "어드민품목명"])));
+    if (!kg) continue;
+    const index = template.findIndex(r => r.variety !== sweet || (r.kind === "세트" && r.kg >= kg));
+    if (template[index].variety === sweet && template[index].kg === kg) continue;
+    template.splice(index, 0, makeRow(sweet, "세트", kg, royals, `${kg}kg(S~M)`, 13));
+  }
+  return template;
+};
+
+const classify = (row: TOriginalRow, channel: TChannel, template: TTemplateRow[]) => {
   const product = normalize(pickColumnText(row, ["상품명", "원본엑셀상품명"]));
   const item = normalize(pickColumnText(row, ["품목명", "어드민품목명"]));
   const alias = normalize(pickColumnText(row, ["상품약어"]));
@@ -146,7 +167,7 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
   const ambiguousForm = formText.includes("벌크") && formText.includes("세트");
   const explicit: TKind | undefined = ambiguousForm ? undefined : /벌크/.test(formText) ? "벌크" : /세트/.test(formText) ? "세트" : undefined;
   const forceBulk = channel === "admin" && variety === tyvek;
-  const highBrix = variety === sweet ? (brix ? Number(brix) : kg === 2.5 ? 12 : kg === 3 ? 13 : undefined) : undefined;
+  const highBrix = variety === sweet ? (brix ? Number(brix) : kg === 2.5 ? 12 : (kg === 1.5 || kg === 3) ? 13 : undefined) : undefined;
   let kind = explicit;
   if (forceBulk) kind = "벌크";
   else if (!kind && variety === sweet && highBrix) kind = highBrix === 12 ? "벌크" : "세트";
@@ -159,7 +180,8 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
   const spec = { variety, kg, kind, brix: highBrix, detail };
   const match = (ambiguousForm && !forceBulk) ? -1 : template.findIndex((candidate) =>
     candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.brix === highBrix
-    && (!citrus || detail === candidate.detail));
+    && (!citrus || detail === candidate.detail)
+    && (baseTemplate.includes(candidate) || (channel === "admin" && sweetGiftWeight(stripTags(item)) === kg)));
   const name = channel === "admin" ? item || stripTags(alias) || product : product || stripTags(alias) || item;
   const display = [...new Set([name, !name.includes("/ 중량:") ? option : "", !option && !product ? item : ""].filter(Boolean))]
     .join(" / ") || "품목명 없음";
@@ -168,11 +190,11 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
 };
 
 // 기본 행은 양식 순서, 신규 행은 처음 등장한 순서로 원본 하나 안에서만 묶는다.
-const standardNames = template.map(({ variety, kind, weight }) =>
-  [variety, kind, weight.replace(/^(\d+(?:\.\d+)?)\(/, "$1kg(")].join("_"));
-
 export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => {
   const source = job && deliverySource(job);
+  const template = deliveryTemplate(source === "admin" ? rows : []);
+  const standardNames = template.map(({ variety, kind, weight }) =>
+    [variety, kind, weight.replace(/^(\d+(?:\.\d+)?)\(/, "$1kg(")].join("_"));
   const groups = new Map<string, TOriginalRow[]>();
   const customNames = new Map<string, string>();
   if (source) {
@@ -181,7 +203,7 @@ export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => 
 
   const groupName = (row: TOriginalRow) => {
     if (!source) return getProductMismatch(row)?.product ?? getProductGroupName(row, job);
-    const { key, display } = classify(row, source);
+    const { key, display } = classify(row, source, template);
     if (typeof key === "number") return standardNames[key];
     const existing = customNames.get(key);
     if (existing) return existing;
@@ -206,6 +228,7 @@ export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => 
 };
 
 export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
+  const template = deliveryTemplate(Object.values(jobs).flatMap(job => deliverySource(job) === "admin" ? job.originalRows : []));
   const standardRows: TDeliveryRow[] = template.map((item) => ({
     variety: item.variety, kind: formatKind(item), weight: item.weight, kakao: 0, talkDeal: 0, admin: 0, personal: 0,
   }));
@@ -222,7 +245,7 @@ export const buildDeliveryOrder = async (jobs: Record<string, TJobState>) => {
       if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(value) || !Number.isSafeInteger(quantity)) {
         throw new Error(`${job.originalFileName} ${job.originalRowNumbers?.[index] ?? index + 2}행: 박스수량 또는 수량에 0 이상의 정수가 필요해요.`);
       }
-      const { channel, key, spec, display } = classify(row, source);
+      const { channel, key, spec, display } = classify(row, source, template);
       if (typeof key === "number") {
         standardRows[key][channel] += quantity;
         continue;

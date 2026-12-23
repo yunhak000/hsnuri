@@ -52,12 +52,12 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.getWorksheet("전체");
-  assert.equal(sheet.getCell("A22").master.address, "A21");
-  assert.equal(sheet.getCell("B22").master.address, "B21");
-  assert.equal(sheet.getCell("C22").text, "4kg(22~24입)");
-  assert.deepEqual(sheet.getCell("D22").value, { formula: "SUM(E22:H22)", result: 10 });
-  assert.deepEqual(sheet.getRow(22).values.slice(5), [3, 3, 4, 0]);
-  assert.deepEqual(sheet.getCell("D36").value, { formula: "SUM(D5:D35)", result: 10 });
+  assert.equal(sheet.getCell("A23").master.address, "A22");
+  assert.equal(sheet.getCell("B23").master.address, "B22");
+  assert.equal(sheet.getCell("C23").text, "4kg(22~24입)");
+  assert.deepEqual(sheet.getCell("D23").value, { formula: "SUM(E23:H23)", result: 10 });
+  assert.deepEqual(sheet.getRow(23).values.slice(5), [3, 3, 4, 0]);
+  assert.deepEqual(sheet.getCell("D37").value, { formula: "SUM(D5:D36)", result: 10 });
 });
 
 test("레드향 세트 4kg과 다른 품종 벌크 4kg은 레드향 벌크에 포함하지 않는다", async () => {

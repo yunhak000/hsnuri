@@ -69,7 +69,7 @@ test("delivery order groups uploaded sources and uses product keys, variant, pac
   };
 
   const rows = await buildDeliveryOrder(jobs);
-  assert.equal(rows.length, 31);
+  assert.equal(rows.length, 32);
   assert.deepEqual([find(rows, "고당", "벌크", "2.5(S~M)").kakao,
     find(rows, "고당", "벌크", "2.5(S~M)").admin], [13, 2]);
   assert.equal(find(rows, "고당", "세트", "3kg(S~M)").admin, 1005);
@@ -102,7 +102,7 @@ test("new products retain box quantities above the totals with styles and numeri
     ]),
   });
   const newRows = rows.filter((row) => row.newItem);
-  assert.equal(rows.length, 32);
+  assert.equal(rows.length, 33);
   assert.deepEqual(newRows.map(({ newItem, kakao, admin }) => [newItem, kakao, admin]), [
     ["카라향 선물세트 3.5kg", 8, 12],
   ]);
@@ -122,21 +122,21 @@ test("new products retain box quantities above the totals with styles and numeri
   assert.equal(sheet.getCell("G5").value, 0);
   assert.deepEqual(sheet.getRow(4).values.slice(1), ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민", "개인발주"]);
   assert.equal(sheet.getCell("A6").master.address, "A5");
-  assert.equal(sheet.getCell("A20").master.address, "A7");
-  for (const [line, color] of [[21, "FFFADBD8"], [25, "FFD9EAD3"], [30, "FFFFF2CC"], [34, "FFFCE5CD"], [36, "FFFFF3CD"]]) {
+  assert.equal(sheet.getCell("A21").master.address, "A8");
+  for (const [line, color] of [[22, "FFFADBD8"], [26, "FFD9EAD3"], [31, "FFFFF2CC"], [35, "FFFCE5CD"], [37, "FFFFF3CD"]]) {
     assert.equal(sheet.getCell(`A${line}`).fill.fgColor.argb, color);
   }
-  assert.deepEqual(sheet.getCell("D36").value, { formula: "SUM(E36:H36)", result: 20 });
-  assert.deepEqual(sheet.getCell("D37").value, { formula: "SUM(D5:D36)", result: 54 });
-  assert.deepEqual(sheet.getCell("E37").value, { formula: "SUM(E5:E36)", result: 33 });
-  assert.deepEqual(sheet.getCell("G37").value, { formula: "SUM(G5:G36)", result: 21 });
-  assert.equal(sheet.getCell("C37").master.address, "A37");
+  assert.deepEqual(sheet.getCell("D37").value, { formula: "SUM(E37:H37)", result: 20 });
+  assert.deepEqual(sheet.getCell("D38").value, { formula: "SUM(D5:D37)", result: 54 });
+  assert.deepEqual(sheet.getCell("E38").value, { formula: "SUM(E5:E37)", result: 33 });
+  assert.deepEqual(sheet.getCell("G38").value, { formula: "SUM(G5:G37)", result: 21 });
+  assert.equal(sheet.getCell("C38").master.address, "A38");
 
   const zip = await JSZip.loadAsync(buffer);
   const xml = await zip.file("xl/worksheets/sheet1.xml").async("string");
   assert.match(xml, /<c r="A1"[^>]*><f>TODAY\(\)<\/f><v>46367<\/v><\/c>/);
   assert.match(xml, /<c r="D5"[^>]*><f>SUM\(E5:H5\)<\/f><v>0<\/v><\/c>/);
-  assert.match(xml, /<c r="D37"[^>]*><f>SUM\(D5:D36\)<\/f><v>54<\/v><\/c>/);
+  assert.match(xml, /<c r="D38"[^>]*><f>SUM\(D5:D37\)<\/f><v>54<\/v><\/c>/);
 });
 
 test("delivery order reports unrecognized sources or invalid box quantities instead of dropping them", async () => {
