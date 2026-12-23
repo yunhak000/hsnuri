@@ -61,6 +61,6 @@ test("품종 경계만 A~H열 전체에 검은 이중선으로 저장한다", as
     assert.equal(sheet.getCell(5 + rows.length, column).border.bottom.style, "thick");
   }
   assert.deepEqual(sheet.getCell("A5").border.bottom, double);
-  assert.deepEqual(sheet.getCell("B7").border.bottom, { style: "thin", color: { argb: "FF000000" } });
-  assert.deepEqual(sheet.getCell("A7").border.bottom, double);
+  assert.deepEqual(sheet.getCell("B8").border.bottom, { style: "thin", color: { argb: "FF000000" } });
+  assert.deepEqual(sheet.getCell("A8").border.bottom, double);
 });

@@ -56,19 +56,19 @@ test("selected Hanlabong bulk is separate from gift sets and hidden personal ord
       { 품목명: "노지감귤 4.5kg 로얄과", 수량: 3 }, { 품목명: "레드향 벌크 2kg", 수량: 1 },
     ] },
   });
-  assert.equal(sheet.getCell("C26").text, "2.5kg(9~13입)");
-  assert.deepEqual(sheet.getCell("D26").value, { formula: "SUM(E26:H26)", result: 8 });
-  assert.equal(sheet.getCell("D28").result, 4);
+  assert.equal(sheet.getCell("C27").text, "2.5kg(9~13입)");
+  assert.deepEqual(sheet.getCell("D27").value, { formula: "SUM(E27:H27)", result: 8 });
+  assert.equal(sheet.getCell("D29").result, 4);
   assert.equal(sheet.getColumn("H").hidden, true);
-  assert.equal(sheet.getCell("H36").formula, "SUM(H5:H35)");
-  assert.equal(sheet.getCell("G15").fill.fgColor.argb, "FFDDEBF7");
-  for (let row = 21; row <= 35; row++) {
+  assert.equal(sheet.getCell("H37").formula, "SUM(H5:H36)");
+  assert.equal(sheet.getCell("G16").fill.fgColor.argb, "FFDDEBF7");
+  for (let row = 22; row <= 36; row++) {
     for (let col = 4; col <= 8; col++) {
       const cell = sheet.getCell(row, col);
-      assert.equal(cell.fill.fgColor.argb, cell.address === "G21" ? "FFDDEBF7" : "FFFFFFFF");
+      assert.equal(cell.fill.fgColor.argb, cell.address === "G22" ? "FFDDEBF7" : "FFFFFFFF");
     }
   }
-  for (let row = 4; row <= 36; row++) assert.equal(sheet.getCell(row, 4).font.bold, true);
+  for (let row = 4; row <= 37; row++) assert.equal(sheet.getCell(row, 4).font.bold, true);
   for (const col of "DEFG") assert.ok(Math.abs(sheet.getColumn(col).width * 7 - 60) < 1);
 });
 
@@ -77,8 +77,8 @@ test("personal orders show H and extend the white quantity area up to the total"
     personal: { originalFileName: "개인발주_테스트.xlsx", originalRows: [{ 품목명: "황금향 10kg", 수량: 2 }] },
   });
   assert.ok(!sheet.getColumn("H").hidden);
-  assert.equal(sheet.getCell("A36").fill.fgColor.argb, "FFFFF3CD");
-  assert.equal(sheet.getCell("H36").fill.fgColor.argb, "FFFFFFFF");
-  assert.equal(sheet.getCell("H37").result, 2);
-  assert.equal(sheet.getCell("D37").result, 2);
+  assert.equal(sheet.getCell("A37").fill.fgColor.argb, "FFFFF3CD");
+  assert.equal(sheet.getCell("H37").fill.fgColor.argb, "FFFFFFFF");
+  assert.equal(sheet.getCell("H38").result, 2);
+  assert.equal(sheet.getCell("D38").result, 2);
 });
