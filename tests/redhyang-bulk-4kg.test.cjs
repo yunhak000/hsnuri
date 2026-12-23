@@ -57,7 +57,7 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   assert.equal(sheet.getCell("C22").text, "4kg(22~24입)");
   assert.deepEqual(sheet.getCell("D22").value, { formula: "SUM(E22:H22)", result: 10 });
   assert.deepEqual(sheet.getRow(22).values.slice(5), [3, 3, 4, 0]);
-  assert.deepEqual(sheet.getCell("D35").value, { formula: "SUM(D5:D34)", result: 10 });
+  assert.deepEqual(sheet.getCell("D36").value, { formula: "SUM(D5:D35)", result: 10 });
 });
 
 test("레드향 세트 4kg과 다른 품종 벌크 4kg은 레드향 벌크에 포함하지 않는다", async () => {

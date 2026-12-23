@@ -39,8 +39,12 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   const workbook = new ExcelJS.Workbook();
   workbook.calcProperties.fullCalcOnLoad = true;
   const sheet = workbook.addWorksheet("전체", { views: [{ showGridLines: false }] });
-  sheet.columns = [24, 12, 21, 10, 12, 12, 12, 12].map((width) => ({ width }));
+  const quantityWidth = 8.57; // Excel 기본 글꼴 기준 약 60px
+  sheet.columns = [24, 12, 21, quantityWidth, quantityWidth, quantityWidth, quantityWidth, 12].map((width) => ({ width }));
 
+  const hidePersonal = !rows.some(row => row.personal > 0);
+  sheet.getColumn("H").hidden = hidePersonal;
+  const lastVisibleColumn = hidePersonal ? 7 : 8;
   sheet.mergeCells("A1:H1");
   const dateCell = sheet.getCell("A1");
   dateCell.value = { formula: "TODAY()", result: excelDate };
@@ -77,7 +81,11 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
     totals.admin += row.admin;
     totals.personal += row.personal;
     const color = row.newItem ? "FFFFF3CD" : colors[row.variety];
-    if (color) for (let column = 1; column <= 8; column += 1) sheet.getCell(line, column).fill = fill(color);
+    if (color) {
+      for (let column = 1; column <= 3; column += 1) sheet.getCell(line, column).fill = fill(color);
+      for (let column = 4; column <= 8; column += 1) sheet.getCell(line, column).fill = fill("FFFFFFFF");
+    }
+    if (row.admin > 0) sheet.getCell(line, 7).fill = fill("FFDDEBF7");
     if (row.newItem) {
       // 이 폭에서는 한글 약 16자가 한 줄에 들어간다. 영문·숫자·공백은 폭이 더 좁다.
       const displayWidth = Array.from(row.variety).reduce((width, char) =>
@@ -122,7 +130,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
     for (let column = 1; column <= 8; column += 1) {
       const cell = row.getCell(column);
       const isItemLabel = !isBand && column <= 3;
-      cell.font = { name: fontName, size: isItemLabel ? 11 : 10, bold: isBand || isItemLabel, color: { argb: black } };
+      cell.font = { name: fontName, size: isItemLabel ? 11 : 10, bold: isBand || isItemLabel || column === 4, color: { argb: black } };
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: column === 1 };
       const mergedGroup = item && !item.newItem
         ? column === 1 ? varieties.get(item.variety) : column === 2 ? kinds.get(`${item.variety}/${item.kind}`) : undefined
@@ -133,7 +141,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
         top: line === 4 ? frame : startsVariety(line) ? divider : !mergedGroup || line === mergedGroup.start ? grid : undefined,
         bottom: isTotal ? frame : startsVariety(bottomLine + 1) ? divider : !mergedGroup || line === mergedGroup.start || line === mergedGroup.end ? grid : undefined,
         left: column === 1 ? frame : isTotal && column <= 3 ? undefined : grid,
-        right: column === 8 ? frame : isTotal && column === 2 ? undefined : grid,
+        right: column >= lastVisibleColumn ? frame : isTotal && column === 2 ? undefined : grid,
       };
       if (column >= 4 && line > 4) cell.numFmt = quantityFormat;
       if (isBand) cell.fill = fill(line === 4 ? "FFF5F5F5" : "FFFFEAA7");

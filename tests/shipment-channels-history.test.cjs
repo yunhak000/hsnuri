@@ -51,10 +51,10 @@ test("재출고 단품을 포함한 톡딜 43박스와 개인발주 신규 1박�
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.getWorksheet("전체");
-  assert.equal(sheet.getCell("H35").fill.fgColor.argb, "FFFFF3CD");
-  assert.deepEqual(sheet.getCell("H36").value, { formula: "SUM(H5:H35)", result: 1 });
-  assert.equal(sheet.getCell("D36").result, 44);
-  assert.equal(sheet.getCell("F36").result, 43);
+  assert.equal(sheet.getCell("H36").fill.fgColor.argb, "FFFFFFFF");
+  assert.deepEqual(sheet.getCell("H37").value, { formula: "SUM(H5:H36)", result: 1 });
+  assert.equal(sheet.getCell("D37").result, 44);
+  assert.equal(sheet.getCell("F37").result, 43);
 });
 
 test("행의 판매처와 옵션이 달라도 원본별 판매처를 유지한다", async () => {

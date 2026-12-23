@@ -42,6 +42,7 @@ const template = [
   makeRow("레드향", "세트", 2.5, "7~11입", "2.5kg(7~11입)"),
   makeRow("레드향", "세트", 4.5, "13~18입", "4.5kg(13~18입)"),
   makeRow("한라봉", "벌크", 2, "8~11입", "2kg(8~11입)"),
+  makeRow("한라봉", "벌크", 2.5, "9~13입", "2.5kg(9~13입)"),
   makeRow("한라봉", "벌크", 4, "16~22입", "4kg(16~22입)"),
   makeRow("한라봉", "세트", 2.5, "9~13입", "2.5kg(9~13입)"),
   makeRow("한라봉", "세트", 4.5, "12~16입", "4.5kg(12~16입)"),
@@ -120,7 +121,8 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
   const item = normalize(pickColumnText(row, ["품목명", "어드민품목명"]));
   const alias = normalize(pickColumnText(row, ["상품약어"]));
   const option = normalize(pickColumnText(row, ["옵션", "상품옵션", "옵션명"]));
-  const specOption = readTalkDealOption(product, option) || option;
+  const selected = readTalkDealOption(product, option) ?? readTalkDealOption(item, "");
+  const specOption = selected || option;
   const mismatch = channel === "admin" || channel === "personal" ? undefined : getProductMismatch(row);
   const gift = channel === "kakao" && !mismatch?.variety && getSuplinGiftGroup(stripTags(alias), stripTags(product));
   let input = [alias, option, item, product];
@@ -130,6 +132,10 @@ const classify = (row: TOriginalRow, channel: TChannel) => {
     // 규격이 완전한 옵션은 상품명의 다른 중량·등급과 섞지 않는다.
     input = readVariety(specOption, channel) && readWeight(specOption)
       ? [specOption] : [specOption, alias, product, item];
+  }
+  // 여러 중량을 나열한 한라봉 상품은 실제 선택한 벌크 규격을 사용한다.
+  if (selected?.includes("한라봉") && selected.includes("벌크") && readWeight(selected)?.kg === 2.5) {
+    input = [selected];
   }
   const parts = input.map(stripTags).filter(Boolean);
   const variety = mismatch?.variety ?? parts.map((part) => readVariety(part, channel)).find(Boolean) ?? "";
