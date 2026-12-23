@@ -100,7 +100,7 @@ test("the final layout has all 32 rows, the reference cell blocks and a saved to
     "2.5(S~M)", "1.5kg(S~M)", "3kg(S~M)",
     "1.5(S~M)", "2kg(2S)", "2kg(S~M)", "2kg(2L)", "2.5(S~M)", "3kg(S~M)", "3kg(2L)",
     "4.5kg(3S)", "4.5kg(S~M)", "4.5kg(2L)", "5kg(S~M)", "9kg(S~M)", "1.5kg(S~M)", "3kg(S~M)",
-    "2kg(9~12입)", "4kg(22~24입)", "2.5kg(7~11입)", "4.5kg(13~18입)", "2kg(8~11입)", "2.5kg(9~13입)", "4kg(16~22입)", "2.5kg(9~13입)", "4.5kg(12~16입)",
+    "2kg(9~12입)", "4kg(17~25입)", "2.5kg(7~11입)", "4.5kg(13~18입)", "2kg(8~11입)", "2.5kg(9~13입)", "4kg(16~22입)", "2.5kg(9~13입)", "4.5kg(12~16입)",
     "2kg(10~15입)", "2.5kg(10~15입)", "2.5kg(9~13입)", "4.5kg(15~21입)", "2.5kg", "4.5kg",
   ]);
   assert.equal(sheet.getCell("G2").master.address, "A2");

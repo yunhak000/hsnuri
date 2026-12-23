@@ -47,14 +47,14 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   });
   assert.deepEqual(rows.filter((row) => row.newItem), []);
   assert.deepEqual(rows.filter((row) => row.variety === "레드향" && row.kind === "벌크").map((row) => row.weight),
-    ["2kg(9~12입)", "4kg(22~24입)"]);
+    ["2kg(9~12입)", "4kg(17~25입)"]);
   await downloadDeliveryOrder(rows);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.getWorksheet("전체");
   assert.equal(sheet.getCell("A23").master.address, "A22");
   assert.equal(sheet.getCell("B23").master.address, "B22");
-  assert.equal(sheet.getCell("C23").text, "4kg(22~24입)");
+  assert.equal(sheet.getCell("C23").text, "4kg(17~25입)");
   assert.deepEqual(sheet.getCell("D23").value, { formula: "SUM(E23:H23)", result: 10 });
   assert.deepEqual(sheet.getRow(23).values.slice(5), [3, 3, 4, 0]);
   assert.deepEqual(sheet.getCell("D37").value, { formula: "SUM(D5:D36)", result: 10 });
@@ -66,6 +66,6 @@ test("레드향 세트 4kg과 다른 품종 벌크 4kg은 레드향 벌크에 �
       { 상품명: "레드향 세트 4kg", 수량: 1 }, { 상품명: "황금향 벌크 4kg", 수량: 2 },
     ] },
   });
-  assert.equal(rows.find((row) => row.weight === "4kg(22~24입)").kakao, 0);
+  assert.equal(rows.find((row) => row.weight === "4kg(17~25입)").kakao, 0);
   assert.deepEqual(rows.filter((row) => row.newItem).map((row) => row.kakao), [1, 2]);
 });

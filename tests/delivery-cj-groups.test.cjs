@@ -68,7 +68,7 @@ test("발주양식의 같은 행은 판매처와 상품명이 달라도 원본 �
     ["타이벡감귤_벌크_2kg(S~M)", 3, ["03"]],
     ["타이벡감귤_벌크_3kg(S~M)", 7, ["07"]],
     ["타이벡감귤_세트_3kg(S~M)", 6, ["06"]],
-    ["레드향_벌크_4kg(22~24입)", 6, ["01", "05"]],
+    ["레드향_벌크_4kg(17~25입)", 6, ["01", "05"]],
   ];
   const delivery = await buildDeliveryOrder({ job: { ...source, originalRows: rows } });
   assert.deepEqual(delivery.filter((r) => r.kakao + r.talkDeal).map((r) =>
