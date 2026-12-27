@@ -292,7 +292,7 @@ const addCjWorksheet = (
  * ✅ ZIP 다운로드
  * ===============================
  */
-export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done: number, total: number) => void) => {
+export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done: number, total: number) => void, originalLabel = "") => {
   const zip = new JSZip();
   const entries = Array.from(groups.entries());
   const total = entries.length;
@@ -318,7 +318,7 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
   }
 
   const zipBlob = await zip.generateAsync({ type: "blob" });
-  saveAs(zipBlob, makeDatedFileName("한섬누리_CJ제출용_품목별엑셀.zip"));
+  saveAs(zipBlob, makeDatedFileName(`한섬누리_${originalLabel ? originalLabel.replace(/\s/g, "") + "_" : ""}CJ제출용_품목별엑셀.zip`));
 };
 
 // 제출용 품목명은 변경하지 않고 실제 선택한 규격으로 분류한다.
@@ -344,7 +344,7 @@ const belongsOnSmallSheet = (itemName: string) => {
   return false;
 };
 
-export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileName = "") => {
+export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileName = "", originalLabel = "") => {
   const rows = Array.from(groups.values()).flat();
   const includeDeliveryRequest = Boolean(groups.includeDeliveryRequest);
   const workbook = new ExcelJS.Workbook();
@@ -369,5 +369,5 @@ export const downloadCjUploadsSingle = async (groups: TCjGroups, originalFileNam
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  saveAs(new Blob([buffer]), makeDatedFileName("한섬누리_CJ제출용_통합엑셀.xlsx"));
+  saveAs(new Blob([buffer]), makeDatedFileName(`한섬누리_${originalLabel ? originalLabel.replace(/\s/g, "") + "_" : ""}CJ제출용_통합엑셀.xlsx`));
 };

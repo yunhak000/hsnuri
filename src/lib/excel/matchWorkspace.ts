@@ -2,7 +2,7 @@ import type { TWorkspace } from "@/lib/db";
 import { getOriginalLabel } from "@/lib/utils/originalLabel";
 import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { applyTracking } from "./applyTrackingToOriginal";
-import { joinItems, readItemName, type TUnmatchedRow } from "./unmatched";
+import { combineOrderDetails, readOrderDetails, type TUnmatchedRow } from "./unmatched";
 
 // Only route a reply when exactly one source owns the order number.
 export const matchWorkspace = (
@@ -12,8 +12,8 @@ export const matchWorkspace = (
   replyRows: TUnmatchedRow[] = [],
 ): TWorkspace => {
   const replyIssues = [...(workspace.replyIssues ?? []), ...invalidReplies];
-  const missing = new Set(replyIssues.filter((row) => !row.itemName).map((row) => row.customerOrderNo));
-  const originals = new Map<string, string[]>();
+  const missing = new Set(replyIssues.map((row) => row.customerOrderNo));
+  const originals = new Map<string, ReturnType<typeof readOrderDetails>[]>();
   const owners = new Map<string, Set<string>>();
   const entries = Object.entries(workspace.jobs);
   for (const [source, job] of entries) {
@@ -25,7 +25,7 @@ export const matchWorkspace = (
       owners.set(key, sources);
       if (missing.has(key)) {
         const items = originals.get(key) ?? [];
-        items.push(readItemName(row));
+        items.push(readOrderDetails(row));
         originals.set(key, items);
       }
     }
@@ -35,8 +35,17 @@ export const matchWorkspace = (
   for (const [key, values] of replies) {
     combined.set(key, [...new Set([...(combined.get(key) ?? []), ...values])]);
   }
-  const unmatched = replyIssues.map((row) => row.itemName || owners.get(row.customerOrderNo)?.size !== 1
-    ? row : { ...row, itemName: joinItems(originals.get(row.customerOrderNo) ?? []) });
+  const unmatched: TUnmatchedRow[] = replyIssues.map((row) => {
+    if (owners.get(row.customerOrderNo)?.size !== 1) return row;
+    const original = combineOrderDetails(originals.get(row.customerOrderNo) ?? []);
+    return {
+      ...row,
+      itemName: row.itemName || original.itemName,
+      quantity: row.quantity ?? original.quantity,
+      recipient: row.recipient || original.recipient,
+      address: row.address || original.address,
+    };
+  });
   const duplicates: Array<{ key: string; count: number }> = [];
   const jobs = { ...workspace.jobs };
   const sources: NonNullable<TWorkspace["result"]>["sources"] = {};
@@ -66,7 +75,7 @@ export const matchWorkspace = (
     const id = JSON.stringify([row.customerOrderNo, row.tracking]);
     const previous = details.get(id);
     details.set(id, previous ? {
-      ...previous, itemName: joinItems([...(previous.itemName?.split(" · ") ?? []), row.itemName ?? ""]),
+      ...previous, ...combineOrderDetails([previous, row]),
     } : row);
   }
 
