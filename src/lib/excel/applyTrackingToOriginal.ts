@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { displayItem, joinItems, readItemName, type TUnmatchedRow } from "./unmatched";
+import { combineOrderDetails, displayItem, readOrderDetails, type TUnmatchedRow } from "./unmatched";
 import { saveAs } from "file-saver";
 import {
   ORIGINAL_ORDER_KEY_COLS,
@@ -78,7 +78,7 @@ export const applyTracking = (
     if (!k) {
       unmatched.push({
         customerOrderNo: "",
-        itemName: readItemName(r),
+        ...readOrderDetails(r),
         tracking: toText(r[trackingHeader]).trim(),
         source: "원본",
         sourceFileName: source.fileName,
@@ -164,7 +164,7 @@ export const applyTracking = (
     const indexes = index.get(key) ?? [];
     unmatched.push({
       customerOrderNo: key, tracking: "", source: "원본", sourceFileName: source.fileName,
-      itemName: joinItems(indexes.map((i) => readItemName(originalRows[i]))),
+      ...combineOrderDetails(indexes.map((i) => readOrderDetails(originalRows[i]))),
       rowNumber: indexes.length === 1 ? source.rowNumbers?.[indexes[0]] : undefined,
       reason: "회신에 유효한 운송장번호 없음",
     });
@@ -365,13 +365,16 @@ export const downloadUnmatchedExcel = async (
   const ws = wb.addWorksheet("미매칭");
 
   ws.columns = [
-    { header: "고객주문번호", key: "customerOrderNo", width: 24 },
+    { header: "품목명", key: "itemName", width: 48, style: { alignment: { wrapText: true } } },
+    { header: "수량", key: "quantity", width: 10 },
+    { header: "성명", key: "recipient", width: 18 },
+    { header: "주소", key: "address", width: 55, style: { alignment: { wrapText: true } } },
+    { header: "주문번호", key: "customerOrderNo", width: 24 },
     { header: "운송장번호", key: "tracking", width: 20 },
     { header: "구분", key: "source", width: 10 },
     { header: "파일명", key: "sourceFileName", width: 30 },
     { header: "엑셀 행 번호", key: "rowNumber", width: 15 },
     { header: "미매칭 사유", key: "reason", width: 60 },
-    { header: "품목", key: "itemName", width: 48, style: { alignment: { wrapText: true } } },
   ];
 
   unmatched.forEach((u) => ws.addRow({ ...u, itemName: displayItem(u) }));
