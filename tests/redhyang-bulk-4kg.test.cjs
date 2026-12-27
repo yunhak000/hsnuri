@@ -47,17 +47,17 @@ test("수플린 레드향 벌크 4kg은 입수 표기가 달라도 신규 품목
   });
   assert.deepEqual(rows.filter((row) => row.newItem), []);
   assert.deepEqual(rows.filter((row) => row.variety === "레드향" && row.kind === "벌크").map((row) => row.weight),
-    ["2kg(9~12입)", "4kg(17~25입)"]);
+    ["2kg(9~12입)", "2.5kg(10~14입)", "4kg(17~25입)"]);
   await downloadDeliveryOrder(rows);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.getWorksheet("전체");
-  assert.equal(sheet.getCell("A23").master.address, "A22");
-  assert.equal(sheet.getCell("B23").master.address, "B22");
-  assert.equal(sheet.getCell("C23").text, "4kg(17~25입)");
-  assert.deepEqual(sheet.getCell("D23").value, { formula: "SUM(E23:H23)", result: 10 });
-  assert.deepEqual(sheet.getRow(23).values.slice(5), [3, 3, 4, 0]);
-  assert.deepEqual(sheet.getCell("D37").value, { formula: "SUM(D5:D36)", result: 10 });
+  assert.equal(sheet.getCell("A24").master.address, "A22");
+  assert.equal(sheet.getCell("B24").master.address, "B22");
+  assert.equal(sheet.getCell("C24").text, "4kg(17~25입)");
+  assert.deepEqual(sheet.getCell("D24").value, { formula: "SUM(E24:H24)", result: 10 });
+  assert.deepEqual(sheet.getRow(24).values.slice(5), [3, 3, 4, 0]);
+  assert.deepEqual(sheet.getCell("D38").value, { formula: "SUM(D5:D37)", result: 10 });
 });
 
 test("레드향 세트 4kg과 다른 품종 벌크 4kg은 레드향 벌크에 포함하지 않는다", async () => {

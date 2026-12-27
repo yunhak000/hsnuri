@@ -39,6 +39,7 @@ const baseTemplate = [
   makeRow(tyvek, "세트", 1.5, royals, "1.5kg(S~M)"),
   makeRow(tyvek, "세트", 3, royals, "3kg(S~M)"),
   makeRow("레드향", "벌크", 2, "9~12입", "2kg(9~12입)"),
+  makeRow("레드향", "벌크", 2.5, "10~14입", "2.5kg(10~14입)"),
   makeRow("레드향", "벌크", 4, "17~25입", "4kg(17~25입)"),
   makeRow("레드향", "세트", 2.5, "7~11입", "2.5kg(7~11입)"),
   makeRow("레드향", "세트", 4.5, "13~18입", "4.5kg(13~18입)"),
@@ -168,15 +169,16 @@ const classify = (row: TOriginalRow, channel: TChannel, template: TTemplateRow[]
   const explicit: TKind | undefined = ambiguousForm ? undefined : /벌크/.test(formText) ? "벌크" : /세트/.test(formText) ? "세트" : undefined;
   const forceBulk = channel === "admin" && variety === tyvek;
   const highBrix = variety === sweet ? (brix ? Number(brix) : kg === 2.5 ? 12 : (kg === 1.5 || kg === 3) ? 13 : undefined) : undefined;
+  const citrus = variety === tyvek || variety === sweet;
+  const detailParts = mismatch?.variety ? [stripTags(product), stripTags(option)] : parts;
+  const detail = detailParts.map((part) => readDetail(part, citrus)).find(Boolean) ?? (citrus ? royals : undefined);
   let kind = explicit;
   if (forceBulk) kind = "벌크";
   else if (!kind && variety === sweet && highBrix) kind = highBrix === 12 ? "벌크" : "세트";
   else if (!kind && variety === tyvek) kind = "벌크";
+  else if (!kind && variety === "레드향" && (kg === 4 || (kg === 2.5 && detail === "10~14입"))) kind = "벌크";
   else if (!kind && specialty.includes(variety)) kind = kg === 2 ? "벌크" : kg === 2.5 || kg === 4.5 ? "세트" : undefined;
 
-  const citrus = variety === tyvek || variety === sweet;
-  const detailParts = mismatch?.variety ? [stripTags(product), stripTags(option)] : parts;
-  const detail = detailParts.map((part) => readDetail(part, citrus)).find(Boolean) ?? (citrus ? royals : undefined);
   const spec = { variety, kg, kind, brix: highBrix, detail };
   const match = (ambiguousForm && !forceBulk) ? -1 : template.findIndex((candidate) =>
     candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.brix === highBrix
