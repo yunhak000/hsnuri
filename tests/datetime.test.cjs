@@ -664,12 +664,12 @@ test("missing order numbers remain in unmatched results and the downloaded workb
   await exported.xlsx.load(await downloads[0].blob.arrayBuffer());
   const output = exported.worksheets[0];
   assert.equal(output.rowCount, 4);
-  assert.equal(output.getCell("D2").value, "원본.xlsx");
-  assert.equal(output.getCell("E2").value, 2);
-  assert.match(output.getCell("F2").value, /원본 주문번호 비어있음/);
-  assert.equal(output.getCell("B3").value, "000123");
-  assert.equal(output.getCell("D3").value, "회신.xlsx");
-  assert.equal(output.getCell("F3").value, "고객주문번호 비어있음");
+  assert.equal(output.getCell("H2").value, "원본.xlsx");
+  assert.equal(output.getCell("I2").value, 2);
+  assert.match(output.getCell("J2").value, /원본 주문번호 비어있음/);
+  assert.equal(output.getCell("F3").value, "000123");
+  assert.equal(output.getCell("H3").value, "회신.xlsx");
+  assert.equal(output.getCell("J3").value, "고객주문번호 비어있음");
 });
 
 test("reply without a customer order column retains every data row as unmatched", async () => {

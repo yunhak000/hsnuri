@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { itemHeaders, readItemName, type TUnmatchedRow } from "./unmatched";
+import { itemHeaders, readOrderDetails, type TUnmatchedRow } from "./unmatched";
 import { CJ_REPLY_KEY_COL, CJ_REPLY_TRACKING_COL } from "@/lib/constants/excel";
 import { normalizeHeader, toText } from "@/lib/utils/normalize";
 
@@ -127,7 +127,7 @@ export const readCjReplyFiles = async (
     }
 
     const itemColumns = itemHeaders.flatMap((name) => {
-      const column = headerMap.get(name);
+      const column = headerMap.get(normalizeHeader(name));
       return column ? [{ name, column }] : [];
     });
     ws.eachRow((row, rowNumber) => {
@@ -139,7 +139,7 @@ export const readCjReplyFiles = async (
       const item = Object.fromEntries(itemColumns.map(({ name, column }) => [name, row.getCell(column).value]));
       const detail: TUnmatchedRow = {
         customerOrderNo: orderNo, tracking, source: "회신", sourceFileName: file.name,
-        rowNumber, itemName: readItemName(item),
+        rowNumber, ...readOrderDetails(item),
       };
       if (!orderNo || !tracking) {
         unmatched.push({

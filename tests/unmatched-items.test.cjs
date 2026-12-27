@@ -80,7 +80,7 @@ test("보류된 주문은 원본별로 구분하고 회신 품목은 운송장�
   assert.equal(restored.result.unmatched[4].rowNumber, 4);
 });
 
-test("엑셀은 기존 열을 유지하고 화면과 같은 품목을 20건 이후까지 출력한다", async () => {
+test("엑셀은 요청 순서로 화면과 같은 품목을 20건 이후까지 출력한다", async () => {
   const original = workspace(Array.from({ length: 22 }, (_, i) => ({
     상품주문번호: String(i + 1), 상품명: i ? "감귤 " + i : "", 옵션: i ? "3kg" : "",
   })));
@@ -90,14 +90,14 @@ test("엑셀은 기존 열을 유지하고 화면과 같은 품목을 20건 이�
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.worksheets[0];
   assert.deepEqual(sheet.getRow(1).values.slice(1),
-    ["고객주문번호", "운송장번호", "구분", "파일명", "엑셀 행 번호", "미매칭 사유", "품목"]);
+    ["품목명", "수량", "성명", "주소", "주문번호", "운송장번호", "구분", "파일명", "엑셀 행 번호", "미매칭 사유"]);
   assert.equal(sheet.rowCount, 23);
-  assert.deepEqual(sheet.getColumn("G").values.slice(2), unmatched.map(displayItem));
-  assert.equal(sheet.getCell("G2").text, "(없음)");
-  assert.equal(sheet.getCell("G23").text, "감귤 21 / 3kg");
+  assert.deepEqual(sheet.getColumn("A").values.slice(2), unmatched.map(displayItem));
+  assert.equal(sheet.getCell("A2").text, "(없음)");
+  assert.equal(sheet.getCell("A23").text, "감귤 21 / 3kg");
 });
 
-test("PC 표와 모바일 카드는 품목을 포함한 상위 20건만 렌더링한다", () => {
+test("PC 표와 모바일 카드는 같은 목록으로 100건 이후까지 렌더링한다", () => {
   const page = fs.readFileSync(path.resolve(__dirname, "../src/app/page.tsx"), "utf8");
   const preview = page.slice(page.indexOf("{/* Unmatched preview */}"), page.indexOf("{/* Duplicate key preview */}"));
   const code = ts.transpileModule("const ui = {}; module.exports = ({localResult}) => <>" + preview + "</>", {
@@ -105,12 +105,12 @@ test("PC 표와 모바일 카드는 품목을 포함한 상위 20건만 렌더�
   }).outputText;
   const component = {};
   new Function("require", "module", "exports", "displayItem", code)(require, component, {}, displayItem);
-  const unmatched = Array.from({ length: 21 }, (_, i) => ({ itemName: "테스트상품" + (i + 1) + "번" }));
+  const unmatched = Array.from({ length: 101 }, (_, i) => ({ itemName: "테스트상품" + (i + 1) + "번" }));
   const html = require("react-dom/server").renderToStaticMarkup(
     require("react").createElement(component.exports, { localResult: { unmatched } }),
   );
-  assert.match(html, />품목<\/th>/);
-  assert.equal(html.match(/>품목<\/dt>/g).length, 20);
-  assert.equal(html.match(/테스트상품20번/g).length, 2);
-  assert.doesNotMatch(html, /테스트상품21번/);
+  assert.match(html, />품목명<\/th>/);
+  assert.equal(html.match(/>품목명<\/span>/g).length, 101);
+  assert.match(html, /테스트상품101번/);
+  assert.match(html, /전체 101건/);
 });

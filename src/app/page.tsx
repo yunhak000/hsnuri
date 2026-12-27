@@ -12,7 +12,7 @@ import {
   downloadCjUploadsZip,
   downloadCjUploadsSingle,
 } from "@/lib/excel/writeCJUploads";
-import { readCjReplyFiles } from "@/lib/excel/readCJReply";
+import { appendCjReplies, resetCjReplies } from "@/lib/excel/replyWorkspace";
 import {
   downloadOriginalWithTracking,
   downloadUnmatchedExcel,
@@ -23,11 +23,6 @@ import { OriginalSelector } from "./OriginalSelector";
 import { getOriginalLabel } from "@/lib/utils/originalLabel";
 import { displayItem } from "@/lib/excel/unmatched";
 import { matchWorkspace } from "@/lib/excel/matchWorkspace";
-import {
-  fingerprintFile,
-  isSameFingerprint,
-  type TFileFingerprint,
-} from "@/lib/utils/hash";
 import { getShipmentSummary } from "@/lib/excel/shipmentSummary";
 import { collectProductMismatches } from "@/lib/excel/productMismatch";
 import { buildDeliveryOrder } from "@/lib/excel/deliveryOrder";
@@ -133,7 +128,7 @@ export default function HomePage() {
   const localResult = workspace.result ?? null;
   const sourceEntries = Object.entries(workspace.jobs);
   const originalLabel = (id: string) => getOriginalLabel(sourceEntries.findIndex(([key]) => key === id));
-  const hasReplies = workspace.uploadedReplyFiles.length > 0 || Object.keys(workspace.replyTrackingByOrder).length > 0;
+  const hasReplies = !!localResult || workspace.uploadedReplyFiles.length > 0 || Object.keys(workspace.replyTrackingByOrder).length > 0;
   const replyInputRef = useRef<HTMLInputElement | null>(null);
 
   // derived
@@ -169,6 +164,7 @@ export default function HomePage() {
           await saveWorkspace(saved);
         }
         setWorkspace(saved);
+        if (saved.result || saved.uploadedReplyFiles.length) setStep(3);
         setActiveSource(Object.keys(saved.jobs)[0] ?? "");
       } catch (e) {
         setError(getErrorMessage(e));
@@ -307,7 +303,7 @@ export default function HomePage() {
         job,
       );
 
-      await downloadCjUploadsZip(groups);
+      await downloadCjUploadsZip(groups, undefined, originalLabel(activeSource));
 
       setStep2Done(true);
     } catch (e: unknown) {
@@ -333,7 +329,7 @@ export default function HomePage() {
         "single",
       );
 
-      await downloadCjUploadsSingle(groups, job.originalFileName);
+      await downloadCjUploadsSingle(groups, job.originalFileName, originalLabel(activeSource));
 
       setStep2Done(true);
     } catch (e: unknown) {
@@ -361,6 +357,24 @@ export default function HomePage() {
     }
   };
 
+  const onResetReplies = async () => {
+    if (!hasReplies || loading.on || restoring) return;
+    if (!confirm("CJ 회신 전체와 운송장 매칭 결과를 지울까요? 원본 엑셀과 출고 취소 내역은 유지됩니다.")) return;
+    try {
+      setBusy(true, "CJ 회신 초기화 중...");
+      setError("");
+      const next = await resetCjReplies(workspace);
+      await saveWorkspace(next);
+      setWorkspace(next);
+      if (replyInputRef.current) replyInputRef.current.value = "";
+      setStep(3);
+    } catch (e) {
+      setError(getErrorMessage(e) || "CJ 회신 초기화에 실패했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onUploadReplies = async (files: FileList | null) => {
     if (!step1Done || loading.on) return;
     if (!files || files.length === 0) return;
@@ -368,50 +382,10 @@ export default function HomePage() {
     try {
       setError("");
 
-      /**
-       * ✅ 중복 파일(동일 fingerprint) 업로드 제외
-       */
-      const existing = workspace.uploadedReplyFiles;
-      const newFingerprints: TFileFingerprint[] = [];
-      const accepted: File[] = [];
-      const dupNames: string[] = [];
-
-      Array.from(files).forEach((f) => {
-        const fp = fingerprintFile(f);
-        const isDup =
-          existing.some((x) => isSameFingerprint(x, fp)) ||
-          newFingerprints.some((x) => isSameFingerprint(x, fp));
-
-        if (isDup) {
-          dupNames.push(f.name);
-          return;
-        }
-
-        newFingerprints.push(fp);
-        accepted.push(f);
-      });
-
-      if (accepted.length === 0) {
-        setError(`이미 업로드한 회신 파일입니다: ${dupNames.join(", ")}`);
-        return;
-      }
-
-      if (dupNames.length > 0) {
-        setError(
-          `일부 회신 파일은 이미 업로드되어 제외했습니다: ${dupNames.join(", ")}`,
-        );
-      }
-
-      setBusy(true, "CJ 회신 파일 읽는 중...");
-      const { map, unmatched: invalidReplies, skipped, replyRows } = await readCjReplyFiles(accepted);
-      if (skipped.length > 0) {
-        setError(skipped.map((item) => `${item.sourceFileName}: ${item.reason}`).join("\n"));
-      }
-
-      if (accepted.every((file) => skipped.some((item) => item.sourceFileName === file.name)) && map.size === 0) return;
-      setBusy(true, "원본별 운송장번호 매핑 중...");
-      const next = matchWorkspace(workspace, map, invalidReplies, replyRows);
-      next.uploadedReplyFiles = [...existing, ...newFingerprints.filter((fp) => !skipped.some((item) => item.sourceFileName === fp.name))];
+      setBusy(true, "CJ 회신을 읽고 운송장 매칭 중...");
+      const { next, warnings } = await appendCjReplies(workspace, Array.from(files));
+      setError(warnings.join("\n"));
+      if (!next) return;
       await saveWorkspace(next);
       setWorkspace(next);
 
@@ -584,7 +558,7 @@ export default function HomePage() {
                 <OrderCancellation jobs={workspace.jobs} disabled={loading.on || restoring} sourceLabel={originalLabel}
                   onPendingChange={setPendingCancellation} onConfirm={onConfirmCancellation} />
               )}
-              {hasReplies && <p className={ui.hint}>회신을 반영한 뒤에는 원본을 추가할 수 없어요. 새 작업은 상단 초기화 버튼으로 시작해주세요.</p>}
+              {hasReplies && <p className={ui.hint}>회신을 반영한 뒤에는 원본을 추가할 수 없어요. 3단계에서 CJ 회신을 초기화하면 원본을 다시 추가할 수 있어요.</p>}
             </>
           )}
 
@@ -709,6 +683,30 @@ export default function HomePage() {
             </>
           )}
 
+          {(step === 3 || step === 4) && hasReplies && (
+            <section className="space-y-3 rounded-2xl bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-[#191f28]">누적 CJ 회신 {workspace.uploadedReplyFiles.length}개</h2>
+                <button type="button" disabled={loading.on || restoring} onClick={onResetReplies}
+                  className="rounded-lg bg-[#fff0f0] px-3 py-2 text-sm font-semibold text-[#b3261e]">
+                  CJ 회신 초기화
+                </button>
+              </div>
+              <ul className="max-h-36 divide-y divide-[#f2f4f6] overflow-y-auto text-sm text-[#4e5968]">
+                {workspace.uploadedReplyFiles.map((file, index) => (
+                  <li key={index} className="break-all py-1.5">{index + 1}. {file.name}</li>
+                ))}
+              </ul>
+              <p className={ui.hint}>이 브라우저에 저장된 운송장에 새 회신을 누적합니다. 같은 운송장은 중복 반영하지 않아요.</p>
+              {step === 4 && (
+                <button type="button" disabled={loading.on || restoring} onClick={() => setStep(3)}
+                  className="w-full rounded-xl bg-primary-soft py-3 text-sm font-bold text-primary">
+                  CJ 회신 추가하기
+                </button>
+              )}
+            </section>
+          )}
+
           {/* Step 3 */}
           {step === 3 && (
             <>
@@ -720,7 +718,7 @@ export default function HomePage() {
                   CJ 회신 엑셀 올리기
                 </div>
                 <div className="text-[13px] text-[#8b95a1]">
-                  모든 원본의 CJ 회신을 한 번에 선택하세요
+                  회신 파일을 한 번에 또는 나눠서 올릴 수 있어요
                 </div>
                 <input
                   ref={replyInputRef}
@@ -836,62 +834,40 @@ export default function HomePage() {
                 <div className="space-y-2">
                   <div className="px-1 text-[14px] font-bold text-[#191f28]">
                     미매칭 리스트{" "}
-                    <span className="text-[#8b95a1]">(상위 20개)</span>
+                    <span className="text-[#8b95a1]">(전체 {localResult.unmatched.length.toLocaleString("ko-KR")}건)</span>
                   </div>
-                  <div className="max-h-[32rem] space-y-3 overflow-y-auto md:hidden">
-                    {localResult.unmatched.slice(0, 20).map((u, index) => (
-                      <article key={index} className="rounded-2xl border border-[#e5e8eb] bg-white p-4 text-[14px]">
-                        <dl className="space-y-3">
-                          <div>
-                            <dt className="text-[12px] font-semibold text-[#6b7684]">고객주문번호</dt>
-                            <dd className="mt-1 break-all font-semibold text-[#191f28]">{u.customerOrderNo || "(없음)"}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-[12px] font-semibold text-[#6b7684]">운송장번호</dt>
-                            <dd className="mt-1 break-all">{u.tracking || "(없음)"}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-[12px] font-semibold text-[#6b7684]">품목</dt>
-                            <dd className="mt-1 break-words leading-relaxed [overflow-wrap:anywhere]">{displayItem(u)}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-[12px] font-semibold text-[#6b7684]">파일 / 행</dt>
-                            <dd className="mt-1 break-words [overflow-wrap:anywhere]">{u.source} {u.sourceFileName}{u.rowNumber != null ? ` / ${u.rowNumber}행` : ""}</dd>
-                          </div>
-                          <div className="rounded-xl bg-[#fff0f0] p-3">
-                            <dt className="text-[12px] font-semibold text-[#b3261e]">미매칭 사유</dt>
-                            <dd className="mt-1 break-words leading-relaxed text-[#b3261e] [overflow-wrap:anywhere]">{u.reason}</dd>
-                          </div>
-                        </dl>
-                      </article>
-                    ))}
-                  </div>
-                  <div className="hidden max-h-[32rem] overflow-auto rounded-2xl border border-[#e5e8eb] bg-white md:block">
-                    <table className="w-full min-w-[960px] table-fixed text-[14px]">
-                      <colgroup>
-                        <col className="w-[16%]" />
-                        <col className="w-[15%]" />
-                        <col className="w-[23%]" />
-                        <col className="w-[21%]" />
-                        <col className="w-[25%]" />
-                      </colgroup>
-                      <thead className={`${ui.thead} z-10`}>
+                  <div className="max-h-[32rem] overflow-auto rounded-2xl md:border md:border-[#e5e8eb] md:bg-white">
+                    <table className="block w-full text-sm md:table md:min-w-[1240px] md:table-fixed">
+                      <thead className={`${ui.thead} z-10 hidden md:table-header-group`}>
                         <tr>
-                          <th className={`${ui.th} whitespace-nowrap`}>고객주문번호</th>
-                          <th className={`${ui.th} whitespace-nowrap`}>운송장번호</th>
-                          <th className={`${ui.th} whitespace-nowrap`}>품목</th>
-                          <th className={`${ui.th} whitespace-nowrap`}>파일 / 행</th>
-                          <th className={`${ui.th} whitespace-nowrap`}>미매칭 사유</th>
+                          <th className={`${ui.th} w-[18%]`}>품목명</th>
+                          <th className={`${ui.th} w-[6%]`}>수량</th>
+                          <th className={`${ui.th} w-[8%]`}>성명</th>
+                          <th className={`${ui.th} w-[18%]`}>주소</th>
+                          <th className={`${ui.th} w-[12%]`}>주문번호</th>
+                          <th className={`${ui.th} w-[11%]`}>운송장번호</th>
+                          <th className={`${ui.th} w-[14%]`}>파일 / 행</th>
+                          <th className={ui.th}>미매칭 사유</th>
                         </tr>
                       </thead>
-                      <tbody>
-                        {localResult.unmatched.slice(0, 20).map((u, index) => (
-                          <tr key={index} className="align-top even:bg-[#f9fafb]">
-                            <td className={`${ui.td} break-all font-medium`}>{u.customerOrderNo || "(없음)"}</td>
-                            <td className={`${ui.td} break-all font-medium`}>{u.tracking || "(없음)"}</td>
-                            <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}>{displayItem(u)}</td>
-                            <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}>{u.source} {u.sourceFileName}{u.rowNumber != null ? ` / ${u.rowNumber}행` : ""}</td>
-                            <td className={`${ui.td} break-words leading-relaxed [overflow-wrap:anywhere]`}><span className="font-medium text-[#b3261e]">{u.reason}</span></td>
+                      <tbody className="block space-y-3 md:table-row-group md:space-y-0">
+                        {localResult.unmatched.map((u, index) => (
+                          <tr key={index} className="block rounded-2xl bg-white p-4 align-top [content-visibility:auto] [contain-intrinsic-size:auto_320px] md:table-row md:p-0 md:even:bg-[#f9fafb]">
+                            {[
+                              ["품목명", displayItem(u)],
+                              ["수량", u.quantity],
+                              ["성명", u.recipient],
+                              ["주소", u.address],
+                              ["주문번호", u.customerOrderNo],
+                              ["운송장번호", u.tracking],
+                              ["파일 / 행", [u.source, u.sourceFileName, u.rowNumber != null ? `/ ${u.rowNumber}행` : ""].filter(Boolean).join(" ")],
+                              ["미매칭 사유", u.reason],
+                            ].map(([label, value]) => (
+                              <td key={label} className={`block py-1.5 leading-relaxed [overflow-wrap:anywhere] md:table-cell md:border-b md:border-[#f2f4f6] md:px-3 md:py-3 ${label === "미매칭 사유" ? "font-medium text-[#b3261e]" : "text-[#191f28]"}`}>
+                                <span className="mr-2 inline-block min-w-16 text-xs font-semibold text-[#6b7684] md:hidden">{label}</span>
+                                {value === "" || value == null ? "(없음)" : value}
+                              </td>
+                            ))}
                           </tr>
                         ))}
                       </tbody>
