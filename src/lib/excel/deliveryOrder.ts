@@ -191,6 +191,9 @@ const classify = (row: TOriginalRow, channel: TChannel, template: TTemplateRow[]
   return { channel, key, spec, display };
 };
 
+export const kakaoOrderSpec = (row: TOriginalRow, talkDeal: boolean) =>
+  classify(row, talkDeal ? "talkDeal" : "kakao", baseTemplate).spec;
+
 // 기본 행은 양식 순서, 신규 행은 처음 등장한 순서로 원본 하나 안에서만 묶는다.
 export const groupShipmentRows = (rows: TOriginalRow[], job?: ProductSource) => {
   const source = job && deliverySource(job);

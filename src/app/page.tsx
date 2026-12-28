@@ -26,6 +26,7 @@ import { matchWorkspace } from "@/lib/excel/matchWorkspace";
 import { getShipmentSummary } from "@/lib/excel/shipmentSummary";
 import { collectProductMismatches } from "@/lib/excel/productMismatch";
 import { buildDeliveryOrder } from "@/lib/excel/deliveryOrder";
+import { downloadOrderSheets, supportsOrderSheets } from "@/lib/excel/writeOrderSheets";
 import { downloadDeliveryOrder } from "@/lib/excel/writeDeliveryOrder";
 import { getJejuDeliverySummary } from "@/lib/utils/jejuDelivery";
 import { OrderCancellation } from "./OrderCancellation";
@@ -341,6 +342,19 @@ export default function HomePage() {
     }
   };
 
+  const onDownloadOrderSheets = async (source: string) => {
+    try {
+      setError("");
+      setBusy(true, "피벗과 품목별 주문 시트를 만드는 중...");
+      await downloadOrderSheets(workspace.jobs[source], originalLabel(source), step === 4);
+      if (step === 2) setStep2Done(true);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onDownloadDeliveryOrder = async () => {
     try {
       setError("");
@@ -641,6 +655,17 @@ export default function HomePage() {
                   </span>
                   <span className="text-[#c4cad1]" aria-hidden="true">›</span>
                 </button>
+                {job && supportsOrderSheets(job) && (
+                  <button className={ui.listBtn} disabled={loading.on || restoring || !job.originalRows.length}
+                    onClick={() => onDownloadOrderSheets(activeSource)}>
+                    <span className={ui.listIcon} aria-hidden="true">📊</span>
+                    <span className="flex-1">
+                      <span className={ui.listTitle}>{originalLabel(activeSource)} 피벗·품목별 주문서</span>
+                      <span className={ui.listDesc}>수량 집계와 전체 주문, 품목별 시트를 한 파일로 받아요. 재출고는 상품명별로 나눠요.</span>
+                    </span>
+                    <span className="text-[#c4cad1]" aria-hidden="true">›</span>
+                  </button>
+                )}
                 <button
                   className={ui.listBtn}
                   disabled={loading.on || restoring || !job?.originalRows.length}
@@ -808,6 +833,12 @@ export default function HomePage() {
                     </p>
                     <button className={ui.btnPrimary} disabled={loading.on || (!step3Done && !allOrdersCancelled)}
                       onClick={() => onDownloadFinal(source)}>{originalLabel(source)} {allOrdersCancelled ? "취소 반영본" : "운송장 반영본"} 다운로드</button>
+                    {supportsOrderSheets(sourceJob) && sourceJob.originalRows.length > 0 && (
+                      <button className={ui.btnSecondary} disabled={loading.on || restoring || !step3Done}
+                        onClick={() => onDownloadOrderSheets(source)}>
+                        피벗·품목별 주문서 다운로드 (운송장 반영)
+                      </button>
+                    )}
                   </div>
                 ))}
 
