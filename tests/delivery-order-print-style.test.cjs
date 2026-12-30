@@ -42,7 +42,7 @@ test("delivery workbook applies compact black typography and borders while prese
   await workbook.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = workbook.getWorksheet("전체");
 
-  for (const address of ["A1", "A2", "A4", "A5", "B5", "C8", "D16", "G16", "A38", "G38"]) {
+  for (const address of ["A1", "A2", "A4", "A5", "B5", "C8", "D16", "G16", "A47", "G47"]) {
     assert.equal(sheet.getCell(address).font.name, "Malgun Gothic", address);
     assert.equal(sheet.getCell(address).font.color.argb, "FF000000", address);
   }
@@ -50,15 +50,15 @@ test("delivery workbook applies compact black typography and borders while prese
     assert.equal(sheet.getCell(address).font.size, 11, address);
     assert.equal(sheet.getCell(address).font.bold, true, address);
   }
-  for (const address of ["D5", "D16", "E16", "F16", "G16", "D38", "F38"]) {
+  for (const address of ["D5", "D16", "E16", "F16", "G16", "D47", "F47"]) {
     assert.equal(sheet.getCell(address).alignment.horizontal, "center", address);
     assert.equal(sheet.getCell(address).numFmt, "#,##0;-#,##0;;@", address);
   }
   assert.equal(sheet.getCell("D5").formula, "SUM(E5:H5)");
   assert.equal(sheet.getCell("D5").result, 0);
-  assert.equal(sheet.getCell("F38").formula, "SUM(F5:F37)");
-  assert.equal(sheet.getCell("F38").result, 0);
-  assert.deepEqual(sheet.getCell("G38").value, { formula: "SUM(G5:G37)", result: 3 });
+  assert.equal(sheet.getCell("F47").formula, "SUM(F5:F46)");
+  assert.equal(sheet.getCell("F47").result, 0);
+  assert.deepEqual(sheet.getCell("G47").value, { formula: "SUM(G5:G46)", result: 3 });
 
   const expectBorder = (address, side, style) =>
     assert.deepEqual(sheet.getCell(address).border[side], { style, color: { argb: "FF000000" } }, `${address} ${side}`);
@@ -68,12 +68,12 @@ test("delivery workbook applies compact black typography and borders while prese
   expectBorder("F5", "right", "thin");
   expectBorder("H5", "right", "thick");
   expectBorder("A19", "left", "thick");
-  expectBorder("A38", "bottom", "thick");
-  expectBorder("C38", "bottom", "thick");
-  expectBorder("G38", "bottom", "thick");
-  expectBorder("H38", "right", "thick");
+  expectBorder("A47", "bottom", "thick");
+  expectBorder("C47", "bottom", "thick");
+  expectBorder("G47", "bottom", "thick");
+  expectBorder("H47", "right", "thick");
 
   assert.equal(sheet.getRow(3).height, 5);
   assert.equal(sheet.getRow(5).height, 15.5);
-  assert.equal(sheet.getRow(38).height, 17);
+  assert.equal(sheet.getRow(47).height, 17);
 });

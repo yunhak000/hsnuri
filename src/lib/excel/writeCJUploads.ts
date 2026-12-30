@@ -1,3 +1,4 @@
+import { shipmentPriority } from "@/lib/utils/jejuDelivery";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -15,6 +16,8 @@ import { isTalkDealFile } from "./read";
 
 
 type TRow = Record<string, unknown>;
+// 제출 열에 없는 상품약어도 원본에서 판별한다.
+const priorities = new WeakMap<TRow, number>();
 type TCjGroups = Map<string, TRow[]> & { suplinLayout?: boolean; smallRows?: Set<TRow>; includeDeliveryRequest?: boolean };
 
 const deliveryRequestHeader = "★카카오선물하기배송요청일★";
@@ -218,6 +221,7 @@ export const buildCjGroupedRows = (
       out[deliveryRequestHeader] = deliveryRequestValue(row);
     }
     if (groups.smallRows && belongsOnSmallSheet(shippingSpec(row))) groups.smallRows.add(out);
+    priorities.set(out, shipmentPriority(row));
     arr.push(out);
     groups.set(itemName, arr);
   };
@@ -272,6 +276,7 @@ const addSuplinRows = (ws: ExcelJS.Worksheet, rows: TRow[], includeDeliveryReque
 const addCjWorksheet = (
   workbook: ExcelJS.Workbook, name: string, rows: TRow[], suplinLayout = false, includeDeliveryRequest = false,
 ) => {
+  rows = [...rows].sort((a, b) => (priorities.get(a) ?? 2) - (priorities.get(b) ?? 2));
   const ws = workbook.addWorksheet(name);
   const headers: string[] = [...(suplinLayout ? suplinHeaders : CJ_UPLOAD_HEADERS)];
   if (includeDeliveryRequest) headers.push(deliveryRequestHeader);
@@ -297,7 +302,6 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
   const entries = Array.from(groups.entries());
   const total = entries.length;
 
-  const usedNames = new Set<string>();
   let done = 0;
 
   for (const [itemName, rows] of entries) {
@@ -306,12 +310,15 @@ export const downloadCjUploadsZip = async (groups: TCjGroups, onProgress?: (done
     const buf = await workbook.xlsx.writeBuffer();
 
     const baseSafe = sanitizeFileName(itemName, "품목");
-    let finalName = baseSafe;
-    let suffix = 2;
-    while (usedNames.has(finalName.toLowerCase())) finalName = `${baseSafe} (${suffix++})`;
-    usedNames.add(finalName.toLowerCase());
-
-    zip.file(`${finalName}.xlsx`, buf);
+    const boxes = rows.reduce((sum, row) => {
+      const raw = toText(row.박스수량).trim();
+      const count = Number(raw.replace(/,/g, ""));
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(sum + count)) {
+        throw new Error(`${itemName}: 박스수량 또는 수량을 확인해 주세요.`);
+      }
+      return sum + count;
+    }, 0);
+    zip.file(`${done + 1}. ${baseSafe}_${boxes}건.xlsx`, buf);
 
     done += 1;
     onProgress?.(done, total);

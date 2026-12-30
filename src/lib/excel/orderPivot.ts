@@ -61,13 +61,13 @@ export async function addOrderPivot(book: ExcelJS.Workbook, sheet: ExcelJS.Works
     });
   };
   sheet.getRow(2).height = 6;
-  line("행 레이블", "합계 : 수량", "FFBCE5DA");
+  line("행 레이블", "합계 : 출고 박스", "FFBCE5DA");
   const items: string[] = [];
   let total = 0;
   for (const [key, products] of subtotal) {
     const sum = [...products.values()].reduce((a, b) => a + b, 0);
     total += sum;
-    line(key, sum, "FFE5F3EF");
+    line(key, "", "FFE5F3EF");
     items.push(`<i><x v="${axisItem(alias, key).index}"/></i>`);
     for (const [name, count] of products) {
       line(name, count);
@@ -96,7 +96,7 @@ export async function addOrderPivot(book: ExcelJS.Workbook, sheet: ExcelJS.Works
   const pivots = headers.map((_, i) => {
     if (!axes.includes(i)) return `<pivotField showAll="0"${i === quantity ? ' dataField="1"' : ""}/>`;
     const entries = [...dictionaries[i].values()].map(item => `<item x="${item.index}"/>`);
-    return `<pivotField axis="axisRow" showAll="0"><items count="${entries.length + 1}">${entries.join("")}<item t="default"/></items></pivotField>`;
+    return `<pivotField axis="axisRow" defaultSubtotal="0" showAll="0"><items count="${entries.length}">${entries.join("")}</items></pivotField>`;
   });
   const zip = await JSZip.loadAsync(await book.xlsx.writeBuffer());
   const insert = async (path: string, tag: string, fragment: string) => {
@@ -123,7 +123,7 @@ export async function addOrderPivot(book: ExcelJS.Workbook, sheet: ExcelJS.Works
     <pivotFields count="${pivots.length}">${pivots.join("")}</pivotFields>
     <rowFields count="2"><field x="${alias}"/><field x="${product}"/></rowFields>
     <rowItems count="${items.length}">${items.join("")}</rowItems><colItems count="1"><i/></colItems>
-    <dataFields count="1"><dataField name="합계 : 수량" fld="${quantity}" subtotal="sum" baseField="0" baseItem="0"/></dataFields>
+    <dataFields count="1"><dataField name="합계 : 출고 박스" fld="${quantity}" subtotal="sum" baseField="0" baseItem="0"/></dataFields>
     <pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/>
     </pivotTableDefinition>`);
   return zip.generateAsync({ type: "arraybuffer", compression: "DEFLATE" });

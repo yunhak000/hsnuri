@@ -64,7 +64,7 @@ test("발주양식의 같은 행은 판매처와 상품명이 달라도 원본 �
     { 상품주문번호: "07", 상품명: "타이벡감귤 벌크 3kg", 수량: 7 },
   ];
   const expected = [
-    ["타이벡감귤_벌크_2kg(2S)", 6, ["02", "04"]],
+    ["타이벡감귤_벌크_2kg(2S)", 6, ["04", "02"]],
     ["타이벡감귤_벌크_2kg(S~M)", 3, ["03"]],
     ["타이벡감귤_벌크_3kg(S~M)", 7, ["07"]],
     ["타이벡감귤_세트_3kg(S~M)", 6, ["06"]],
@@ -75,10 +75,10 @@ test("발주양식의 같은 행은 판매처와 상품명이 달라도 원본 �
     [[r.variety, r.kind, r.weight].join("_"), r.kakao + r.talkDeal]), expected.map(([name, qty]) => [name, qty]));
   assert.deepEqual(buildAggregateRows(rows, source).map((r) => [r.itemName, r.totalBox]),
     expected.map(([name, qty]) => [name, qty]));
-  assert.deepEqual(await zipOrders(rows, source), Object.fromEntries(expected.map(([name, , ids]) => [name + ".xlsx", ids])));
+  assert.deepEqual(await zipOrders(rows, source), Object.fromEntries(expected.map(([name, qty, ids], i) => [`${i+1}. ${name}_${qty}건.xlsx`, ids])));
   await downloadCjUploadsSingle(buildCjGroupedRows([], rows, source, "single"), source.originalFileName);
   const single = await readBook(await downloads.pop().blob.arrayBuffer());
-  assert.deepEqual(single.worksheets[0].getColumn("O").values.slice(2), rows.map((r) => r.상품주문번호));
+  assert.deepEqual(single.worksheets[0].getColumn("O").values.slice(2), ["04", "01", "02", "03", "05", "06", "07"]);
 });
 
 test("어드민과 톡딜은 각각 발주양식과 같은 행으로 묶고 서로 다른 원본은 섞지 않는다", async () => {
@@ -95,9 +95,9 @@ test("어드민과 톡딜은 각각 발주양식과 같은 행으로 묶고 서�
   assert.deepEqual([royal.admin, royal.talkDeal], [1002, 4]);
   assert.deepEqual(buildAggregateRows(admin.originalRows, admin).map((r) => r.totalBox), [3, 1002]);
   assert.deepEqual(await zipOrders(admin.originalRows, admin), {
-    "고당_벌크_2.5kg(S~M).xlsx": ["C"], "타이벡감귤_벌크_4.5kg(S~M).xlsx": ["A", "B"],
+    "1. 고당_벌크_2.5kg(S~M)_3건.xlsx": ["C"], "2. 타이벡감귤_벌크_4.5kg(S~M)_1002건.xlsx": ["A", "B"],
   });
-  assert.deepEqual(await zipOrders(talk.originalRows, talk), { "타이벡감귤_벌크_4.5kg(S~M).xlsx": ["D"] });
+  assert.deepEqual(await zipOrders(talk.originalRows, talk), { "1. 타이벡감귤_벌크_4.5kg(S~M)_4건.xlsx": ["D"] });
 });
 
 test("신규 행의 이름과 규격을 모두 구분하고 파일명 충돌 시에도 주문을 보존한다", async () => {
@@ -117,5 +117,5 @@ test("재출고 태그만 있고 상품명이 없는 행도 발주양식과 ZIP�
   const delivery = await buildDeliveryOrder({ job: { ...source, originalRows: rows } });
   assert.equal(delivery.find((row) => row.newItem).newItem, "품목명 없음");
   assert.equal(buildAggregateRows(rows, source)[0].itemName, "품목명 없음");
-  assert.deepEqual(await zipOrders(rows, source), { "품목명 없음.xlsx": ["001"] });
+  assert.deepEqual(await zipOrders(rows, source), { "1. 품목명 없음_2건.xlsx": ["001"] });
 });

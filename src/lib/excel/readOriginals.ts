@@ -3,7 +3,7 @@ import { getOriginalOrderKey } from "@/lib/utils/orderKey";
 import { normalizeHeader } from "@/lib/utils/normalize";
 import { fingerprintFile, isSameFingerprint } from "@/lib/utils/hash";
 import { isTalkDealFile, readExcelFile, readOriginalWorkbook } from "./read";
-import { countManualCancellations, excludeManualCancelledRows } from "./manualCancellation";
+import { type TCancellationSelection, countManualCancellations, excludeManualCancelledRows } from "./manualCancellation";
 
 export const restoreTalkDealOriginals = async (workspace: TWorkspace): Promise<TWorkspace> => {
   const jobs = { ...workspace.jobs };
@@ -53,3 +53,28 @@ export const readOriginalFiles = async (files: File[], existing: Record<string, 
   }
   return jobs;
 };
+
+export async function undoCancellation(workspace: TWorkspace, { source, orderKey, rowNumber }: TCancellationSelection): Promise<TWorkspace> {
+  if (workspace.result || workspace.uploadedReplyFiles.length || Object.keys(workspace.replyTrackingByOrder).length) {
+    throw new Error("CJ 회신을 초기화한 뒤 복구해 주세요.");
+  }
+  const job = workspace.jobs[source];
+  if (!job?.originalWorkbookBuffer) throw new Error("복구할 원본 엑셀이 없습니다.");
+  const byKey = Boolean(orderKey);
+  const keys = job.manualCancelledOrderKeys ?? [];
+  const numbers = job.manualCancelledRowNumbers ?? [];
+  if (byKey ? !keys.includes(orderKey) : rowNumber === undefined || !numbers.includes(rowNumber)) {
+    throw new Error("수동 출고 취소 내역을 확인해 주세요.");
+  }
+  // 저장된 원본에서 자동 취소를 먼저 적용한 뒤 나머지 수동 취소를 다시 적용한다.
+  const original = await readOriginalWorkbook(job.originalFileName, job.originalWorkbookBuffer);
+  const restored = excludeManualCancelledRows({
+    ...job, originalHeaders: original.headers, originalRows: original.rows, originalRowNumbers: original.rowNumbers,
+    autoCancelledOrderCount: original.autoCancelledOrderCount,
+    manualCancelledOrderKeys: keys.filter(key => !byKey || key !== orderKey),
+    manualCancelledRowNumbers: numbers.filter(n => byKey || n !== rowNumber),
+    manualCancellationHistory: [],
+  });
+  if (restored.originalRows.length <= job.originalRows.length) throw new Error("원본에서 복구할 주문을 찾지 못했습니다.");
+  return { ...workspace, jobs: { ...workspace.jobs, [source]: restored } };
+}

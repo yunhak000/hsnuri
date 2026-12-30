@@ -1,3 +1,5 @@
+import { shipmentPriority, isReshipment } from "@/lib/utils/jejuDelivery";
+import { shipmentLines } from "./shipmentSummary";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import type { TJobState } from "@/lib/db";
@@ -11,8 +13,8 @@ export const supportsOrderSheets = (job: TJobState) => {
   return source === "kakao" || source === "talkDeal";
 };
 
-const sequence = ["타이벡감귤세트", "타이벡감귤벌크", "레드향벌크", "레드향세트", "한라봉벌크", "한라봉세트"];
-const resend = /재\s*출고/;
+const sequence = ["타이벡감귤세트", "타이벡감귤벌크", "레드향벌크", "레드향세트", "한라봉벌크", "한라봉세트", "천혜향벌크", "천혜향세트"];
+
 const baseAlias = (text: string) => text.normalize("NFKC")
   .replace(/(?:\[[^\]]*재\s*출고[^\]]*\]|\([^)]*재\s*출고[^)]*\)|재\s*출고)/g, "")
   .replace(/[\s_]/g, "").toLowerCase();
@@ -36,15 +38,23 @@ function sheetName(book: ExcelJS.Workbook, group: Group) {
   }
 }
 
-function addOrders(book: ExcelJS.Workbook, name: string, headers: string[], rows: PivotValue[][], color: string) {
+function addOrders(book: ExcelJS.Workbook, name: string, headers: string[], rows: PivotValue[][], color: string, showHeader = true) {
   const sheet = book.addWorksheet(name, {
-    properties: { tabColor: { argb: color } }, views: [{ state: "frozen", ySplit: 1 }],
+    properties: { tabColor: { argb: color } }, views: showHeader ? [{ state: "frozen", ySplit: 1 }] : [],
   });
   sheet.columns = headers.map(header => ({
-    header, width: /주소|메세지|메시지|상품명|옵션/.test(header) ? 52 :
+    header: showHeader ? header : undefined, width: /주소|메세지|메시지|상품명|옵션/.test(header) ? 52 :
       /번호|요청일|상품약어|일시/.test(header) ? 27 : /수량|^No\./.test(header) ? 9 : 16,
   }));
   sheet.addRows(rows);
+  headers.forEach((header, i) => {
+    if (!/^(운송장번호|송장번호)(?:\(\d+\))?$/.test(normalizeHeader(header))) return;
+    sheet.getColumn(i + 1).eachCell((cell, n) => {
+      if ((showHeader && n === 1) || !cell.text.trim()) return;
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
+    });
+  });
+  if (!showHeader) return sheet;
   sheet.autoFilter = { from: "A1", to: sheet.getCell(1, headers.length).address };
   const header = sheet.getRow(1);
   header.height = 24;
@@ -62,18 +72,20 @@ export async function buildOrderSheets(job: TJobState) {
   if (normalized.includes("") || new Set(normalized).size !== headers.length) {
     throw new Error("피벗을 만들려면 원본 첫 행의 빈 열 이름이나 중복된 열 이름을 확인해 주세요.");
   }
-  const [alias, product, quantity] = ["상품약어", "상품명", "수량"].map(field => {
+  const [alias, product, quantity] = ["상품약어", "상품명", normalized.includes("박스수량") ? "박스수량" : "수량"].map(field => {
     const index = normalized.indexOf(field);
     if (index < 0) throw new Error(`피벗에 필요한 ‘${field}’ 열이 없습니다.`);
     return index;
   });
   const groups = new Map<string, Group>();
-  const data = job.originalRows.map((row, index) => {
+  const ordered = shipmentLines(job).map(line => ({ ...line, priority: shipmentPriority(line.row) }))
+    .sort((a, b) => a.priority - b.priority);
+  const data = ordered.map(({ row, index }) => {
     const values = headers.map((header, i) => {
       const v = row[header];
       return typeof v === "number" && i !== alias && i !== product ? v : toText(v);
     });
-    const raw = String(values[quantity]).trim();
+    const raw = String(values[quantity]).trim() || String(values[normalized.indexOf("수량")] ?? "").trim();
     const count = Number(raw.replace(/,/g, ""));
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(raw) || !Number.isSafeInteger(count)) {
       throw new Error(`원본 ${job.originalRowNumbers?.[index] ?? index + 2}행의 수량을 확인해 주세요.`);
@@ -81,7 +93,7 @@ export async function buildOrderSheets(job: TJobState) {
     values[quantity] = count;
     const short = String(values[alias]);
     const name = String(values[product]);
-    const isResend = resend.test(short.normalize("NFC")) || resend.test(name.normalize("NFC"));
+    const isResend = isReshipment(row);
     const id = JSON.stringify([short.toLowerCase(), isResend, isResend || !short.trim() ? name : ""]);
     let group = groups.get(id);
     if (!group) {
@@ -104,6 +116,7 @@ export async function buildOrderSheets(job: TJobState) {
   });
 
   const book = new ExcelJS.Workbook();
+  if (!talk) addOrders(book, job.suplinSheetName || "수플린", headers, data, "FF3964A3", false);
   const all = [...groups.values()];
   const regular = all.filter(g => !g.isResend);
   const main = [...regular];
@@ -124,8 +137,17 @@ export async function buildOrderSheets(job: TJobState) {
     addOrders(book, sheetName(book, group), headers, group.rows, group.isResend ? "FFE59A28" : "FF25816A");
   }
   const sheet = book.addWorksheet("Sheet1");
-  const source = addOrders(book, job.suplinSheetName || (talk ? "주문서확인처리_원우_발주양식" : "수플린"), headers, data, "FF3964A3");
-  return addOrderPivot(book, sheet, source, { headers, data, alias, product, quantity });
+  if (talk) {
+    const source = addOrders(book, job.suplinSheetName || "주문서확인처리_원우_발주양식", headers, data, "FF3964A3");
+    return addOrderPivot(book, sheet, source, { headers, data, alias, product, quantity });
+  }
+  // 헤더 없는 수플린 첫 행도 새로 고침할 때 집계되도록 피벗 전용 범위만 별도로 둔다.
+  const source = book.addWorksheet("_피벗원본", { state: "veryHidden" });
+  const fields = ["상품약어", "상품명", "박스수량"];
+  const records = data.map(row => [row[alias], row[product], row[quantity]]);
+  source.addRow(fields);
+  source.addRows(records);
+  return addOrderPivot(book, sheet, source, { headers: fields, data: records, alias: 0, product: 1, quantity: 2 });
 }
 
 export async function downloadOrderSheets(job: TJobState, label: string, final: boolean) {

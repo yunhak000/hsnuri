@@ -29,6 +29,10 @@ export const isTalkDeal = (row: Record<string, unknown>, optionText?: string) =>
 
 export const getSuplinGiftGroup = (alias: string, product: string) => {
   const key = stripPrefixTags((alias || product).normalize("NFKC")).replace(/[\s_]/g, "").toLowerCase();
+  const productKey = stripPrefixTags(product.normalize("NFKC")).replace(/[\s_"“”]/g, "").toLowerCase();
+  if (/^(?:수플린)?고당도제주직송하우스감귤선물세트총1\.5kg\(로얄과\/12brix이상\)$/.test(productKey)) {
+    return "타이벡 감귤 선물세트 1.5kg";
+  }
   const weight = /^(?:\(세트\)(?:하우스|타이벡)감귤|타이벡감귤(?:선물)?세트)(1\.5|3)kg$/.exec(key)?.[1];
   if (weight) return `타이벡 감귤 선물세트 ${weight}kg`;
   if (!alias && key === "고당도제주직송감귤선물세트총3kg(로얄과/12brix이상)") return "타이벡 감귤 선물세트 3kg";

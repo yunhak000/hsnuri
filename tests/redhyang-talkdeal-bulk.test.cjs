@@ -54,6 +54,6 @@ test("톡딜 레드향 선택 옵션을 벌크 3개 행에 합산하고 2.5kg �
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await downloads.pop().blob.arrayBuffer());
   const sheet = book.getWorksheet("전체");
-  assert.deepEqual([22, 23, 24, 25].map(line => sheet.getCell(line, 6).value), [1827, 571, 604, 6]);
-  assert.equal(sheet.getCell("D38").result, 3008);
+  assert.deepEqual([22, 23, 25, 28].map(line => sheet.getCell(line, 6).value), [1827, 571, 604, 6]);
+  assert.equal(sheet.getCell("D47").result, 3008);
 });
