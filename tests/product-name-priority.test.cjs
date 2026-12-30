@@ -48,7 +48,7 @@ test("황금향과 레드향이 다르면 화면, 발주 전체, ZIP에 황금�
   const groups = buildCjGroupedRows([], rows, source);
   await downloadCjUploadsZip(groups);
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-  assert.deepEqual(Object.keys(zip.files), [name + ".xlsx"]);
+  assert.deepEqual(Object.keys(zip.files), ["1. " + name + "_6건.xlsx"]);
   assert.equal(groups.get(name)[0].품목명, row.상품명);
   assert.equal(row.상품약어, "(벌크) 레드향_2kg (9~12입)");
 });

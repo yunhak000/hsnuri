@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { readOriginalFiles, restoreTalkDealOriginals } from "@/lib/excel/readOriginals";
+import { readOriginalFiles, restoreTalkDealOriginals, undoCancellation } from "@/lib/excel/readOriginals";
 import {
   buildAggregateRows,
   type TAggregateRow,
@@ -271,12 +271,12 @@ export default function HomePage() {
     }
   };
 
-  const onConfirmCancellation = async (orders: TCancellationSelection[]) => {
+  const onConfirmCancellation = async (orders: TCancellationSelection[], restore?: TCancellationSelection) => {
     if (hasReplies || loading.on || restoring) return false;
     try {
       setError("");
-      setBusy(true, "출고 취소 저장 중...");
-      const next = cancelOriginalOrders(workspace, orders);
+      setBusy(true, restore ? "출고 주문 복구 중..." : "출고 취소 저장 중...");
+      const next = restore ? await undoCancellation(workspace, restore) : cancelOriginalOrders(workspace, orders);
       await saveWorkspace(next);
       setWorkspace(next);
       setStep2Done(false);
@@ -570,7 +570,7 @@ export default function HomePage() {
               ))}
               {sourceEntries.length > 0 && !hasReplies && (
                 <OrderCancellation jobs={workspace.jobs} disabled={loading.on || restoring} sourceLabel={originalLabel}
-                  onPendingChange={setPendingCancellation} onConfirm={onConfirmCancellation} />
+                  onPendingChange={setPendingCancellation} onConfirm={onConfirmCancellation} onUndo={order => onConfirmCancellation([], order)} />
               )}
               {hasReplies && <p className={ui.hint}>회신을 반영한 뒤에는 원본을 추가할 수 없어요. 3단계에서 CJ 회신을 초기화하면 원본을 다시 추가할 수 있어요.</p>}
             </>
@@ -661,7 +661,7 @@ export default function HomePage() {
                     <span className={ui.listIcon} aria-hidden="true">📊</span>
                     <span className="flex-1">
                       <span className={ui.listTitle}>{originalLabel(activeSource)} 피벗·품목별 주문서</span>
-                      <span className={ui.listDesc}>수량 집계와 전체 주문, 품목별 시트를 한 파일로 받아요. 재출고는 상품명별로 나눠요.</span>
+                      <span className={ui.listDesc}>출고 박스 집계와 전체 주문, 품목별 시트를 한 파일로 받아요. 재출고는 상품명별로 나눠요.</span>
                     </span>
                     <span className="text-[#c4cad1]" aria-hidden="true">›</span>
                   </button>

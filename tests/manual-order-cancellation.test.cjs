@@ -167,7 +167,7 @@ test("both CJ download formats include product options for Suplin and Talk Deal 
   rowsWithoutOptions[2] = "";
   rowsWithoutOptions[0] = "C";
   const rows = [active, rowsWithoutOptions].map((row) =>
-    Object.fromEntries(headers.map((header, index) => [header, row[index]])));
+    ({ 수량: 1, ...Object.fromEntries(headers.map((header, index) => [header, row[index]])) }));
   const cases = [
     [{ originalFileName: "수플린 원본.xlsx" }, "감귤 / 5kg"],
     [{ originalFileName: "원본.xlsx", suplinSheetName: "수플린" }, "감귤 / 5kg"],

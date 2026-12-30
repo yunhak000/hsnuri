@@ -40,20 +40,29 @@ const baseTemplate = [
   makeRow(tyvek, "세트", 3, royals, "3kg(S~M)"),
   makeRow("레드향", "벌크", 2, "9~12입", "2kg(9~12입)"),
   makeRow("레드향", "벌크", 2.5, "10~14입", "2.5kg(10~14입)"),
+  makeRow("레드향", "벌크", 2.5, "6~12입", "2.5kg(6~12입)"),
   makeRow("레드향", "벌크", 4, "17~25입", "4kg(17~25입)"),
+  makeRow("레드향", "벌크", 4, "10~19입", "4kg(10~19입)"),
+  makeRow("레드향", "벌크", 9, "24~42입", "9kg(24~42입)"),
   makeRow("레드향", "세트", 2.5, "7~11입", "2.5kg(7~11입)"),
   makeRow("레드향", "세트", 4.5, "13~18입", "4.5kg(13~18입)"),
   makeRow("한라봉", "벌크", 2, "8~11입", "2kg(8~11입)"),
   makeRow("한라봉", "벌크", 2.5, "9~13입", "2.5kg(9~13입)"),
+  makeRow("한라봉", "벌크", 2.5, "6~12입", "2.5kg(6~12입)"),
   makeRow("한라봉", "벌크", 4, "16~22입", "4kg(16~22입)"),
+  makeRow("한라봉", "벌크", 4, "10~19입", "4kg(10~19입)"),
+  makeRow("한라봉", "벌크", 9, "24~42입", "9kg(24~42입)"),
   makeRow("한라봉", "세트", 2.5, "9~13입", "2.5kg(9~13입)"),
   makeRow("한라봉", "세트", 4.5, "12~16입", "4.5kg(12~16입)"),
   makeRow("황금향", "벌크", 2, "10~15입", "2kg(10~15입)"),
   makeRow("황금향", "벌크", 2.5, "10~15입", "2.5kg(10~15입)"),
   makeRow("황금향", "세트", 2.5, "9~13입", "2.5kg(9~13입)"),
   makeRow("황금향", "세트", 4.5, "15~21입", "4.5kg(15~21입)"),
-  makeRow("천혜향", "세트", 2.5, undefined, "2.5kg"),
-  makeRow("천혜향", "세트", 4.5, undefined, "4.5kg"),
+  makeRow("천혜향", "벌크", 2.5, "6~12입", "2.5kg(6~12입)"),
+  makeRow("천혜향", "벌크", 4, "10~19입", "4kg(10~19입)"),
+  makeRow("천혜향", "벌크", 9, "24~42입", "9kg(24~42입)"),
+  makeRow("천혜향", "세트", 2.5, "7~12입", "2.5kg(7~12입)"),
+  makeRow("천혜향", "세트", 4.5, "12~22입", "4.5kg(12~22입)"),
 ];
 
 export type TDeliveryRow = {
@@ -171,20 +180,26 @@ const classify = (row: TOriginalRow, channel: TChannel, template: TTemplateRow[]
   const highBrix = variety === sweet ? (brix ? Number(brix) : kg === 2.5 ? 12 : (kg === 1.5 || kg === 3) ? 13 : undefined) : undefined;
   const citrus = variety === tyvek || variety === sweet;
   const detailParts = mismatch?.variety ? [stripTags(product), stripTags(option)] : parts;
-  const detail = detailParts.map((part) => readDetail(part, citrus)).find(Boolean) ?? (citrus ? royals : undefined);
+  const detail = (!citrus && !selected && readDetail(product, false)) || detailParts.map((part) => readDetail(part, citrus)).find(Boolean) || (citrus ? royals : undefined);
   let kind = explicit;
   if (forceBulk) kind = "벌크";
   else if (!kind && variety === sweet && highBrix) kind = highBrix === 12 ? "벌크" : "세트";
   else if (!kind && variety === tyvek) kind = "벌크";
-  else if (!kind && variety === "레드향" && (kg === 4 || (kg === 2.5 && detail === "10~14입"))) kind = "벌크";
+  else if (!kind && ["레드향", "한라봉", "천혜향"].includes(variety)
+    && (kg === 9 || kg === 4 || (kg === 2.5 && detail === "6~12입"))) kind = "벌크";
+  else if (!kind && variety === "레드향" && kg === 2.5 && detail === "10~14입") kind = "벌크";
   else if (!kind && specialty.includes(variety)) kind = kg === 2 ? "벌크" : kg === 2.5 || kg === 4.5 ? "세트" : undefined;
 
   const spec = { variety, kg, kind, brix: highBrix, detail };
+  // 기존 입수 기본값은 유지하고 같은 중량에 정확히 일치하는 입수가 있으면 그 행을 우선한다.
+  const exactDetail = !citrus && detail && template.some(candidate =>
+    candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.detail === detail);
   const match = (ambiguousForm && !forceBulk) ? -1 : template.findIndex((candidate) =>
     candidate.variety === variety && candidate.kind === kind && candidate.kg === kg && candidate.brix === highBrix
-    && (!citrus || detail === candidate.detail)
+    && ((!citrus && !exactDetail) || detail === candidate.detail)
     && (baseTemplate.includes(candidate) || (channel === "admin" && sweetGiftWeight(stripTags(item)) === kg)));
-  const name = channel === "admin" ? item || stripTags(alias) || product : product || stripTags(alias) || item;
+  const name = (channel === "admin" ? item || stripTags(alias) || product : product || stripTags(alias) || item)
+    .replace(/\[\s*재\s*출고\s*\]/g, "").trim();
   const display = [...new Set([name, !name.includes("/ 중량:") ? option : "", !option && !product ? item : ""].filter(Boolean))]
     .join(" / ") || "품목명 없음";
   const key = match >= 0 ? match : [display.toLowerCase(), spec.variety, formatKind(spec), formatWeight(spec)].join("\u0000");

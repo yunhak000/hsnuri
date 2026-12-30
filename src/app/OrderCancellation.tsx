@@ -9,10 +9,11 @@ type TProps = {
   disabled: boolean;
   sourceLabel: (source: string) => string;
   onPendingChange: (pending: boolean) => void;
+  onUndo: (order: TCancellationSelection) => Promise<boolean>;
   onConfirm: (orders: TCancellationSelection[]) => Promise<boolean>;
 };
 
-export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange, onConfirm }: TProps) {
+export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange, onConfirm, onUndo }: TProps) {
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
@@ -95,6 +96,13 @@ export function OrderCancellation({ jobs, disabled, sourceLabel, onPendingChange
               job.manualCancellationHistory?.map(order => (
                 <li className="rounded-lg bg-white p-3" key={JSON.stringify([source, order.orderKey || order.rowNumber])}>
                   {renderOrder({ source, ...order })}
+                  <button type="button" className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 disabled:opacity-50"
+                    disabled={disabled || selected.length > 0}
+                    onClick={async () => {
+                      const id = order.orderKey || `원본 ${order.rowNumber}행`;
+                      if (!confirm(`${sourceLabel(source)} · ${id} 주문을 출고 대상으로 복구할까요? 기존 CJ 파일은 다시 받아 주세요.`)) return;
+                      if (await onUndo({ source, ...order })) setNotice(`${id} 주문을 복구했어요. 남은 취소는 ${total - 1}건입니다.`);
+                    }}>출고 취소 되돌리기</button>
                 </li>
               )) ?? [])}
           </ul>

@@ -56,19 +56,19 @@ test("selected Hanlabong bulk is separate from gift sets and hidden personal ord
       { 품목명: "노지감귤 4.5kg 로얄과", 수량: 3 }, { 품목명: "레드향 벌크 2kg", 수량: 1 },
     ] },
   });
-  assert.equal(sheet.getCell("C28").text, "2.5kg(9~13입)");
-  assert.deepEqual(sheet.getCell("D28").value, { formula: "SUM(E28:H28)", result: 8 });
-  assert.equal(sheet.getCell("D30").result, 4);
+  assert.equal(sheet.getCell("C31").text, "2.5kg(9~13입)");
+  assert.deepEqual(sheet.getCell("D31").value, { formula: "SUM(E31:H31)", result: 8 });
+  assert.equal(sheet.getCell("D36").result, 4);
   assert.equal(sheet.getColumn("H").hidden, true);
-  assert.equal(sheet.getCell("H38").formula, "SUM(H5:H37)");
+  assert.equal(sheet.getCell("H47").formula, "SUM(H5:H46)");
   assert.equal(sheet.getCell("G16").fill.fgColor.argb, "FFDDEBF7");
-  for (let row = 22; row <= 37; row++) {
+  for (let row = 22; row <= 46; row++) {
     for (let col = 4; col <= 8; col++) {
       const cell = sheet.getCell(row, col);
       assert.equal(cell.fill.fgColor.argb, cell.address === "G22" ? "FFDDEBF7" : "FFFFFFFF");
     }
   }
-  for (let row = 4; row <= 38; row++) assert.equal(sheet.getCell(row, 4).font.bold, true);
+  for (let row = 4; row <= 47; row++) assert.equal(sheet.getCell(row, 4).font.bold, true);
   for (const col of "DEFG") assert.ok(Math.abs(sheet.getColumn(col).width * 7 - 60) < 1);
 });
 
@@ -77,8 +77,8 @@ test("personal orders show H and extend the white quantity area up to the total"
     personal: { originalFileName: "개인발주_테스트.xlsx", originalRows: [{ 품목명: "황금향 10kg", 수량: 2 }] },
   });
   assert.ok(!sheet.getColumn("H").hidden);
-  assert.equal(sheet.getCell("A38").fill.fgColor.argb, "FFFFF3CD");
-  assert.equal(sheet.getCell("H38").fill.fgColor.argb, "FFFFFFFF");
-  assert.equal(sheet.getCell("H39").result, 2);
-  assert.equal(sheet.getCell("D39").result, 2);
+  assert.equal(sheet.getCell("A47").fill.fgColor.argb, "FFFFF3CD");
+  assert.equal(sheet.getCell("H47").fill.fgColor.argb, "FFFFFFFF");
+  assert.equal(sheet.getCell("H48").result, 2);
+  assert.equal(sheet.getCell("D48").result, 2);
 });

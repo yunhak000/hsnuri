@@ -48,9 +48,9 @@ test("aggregate and CJ ZIP use the same real product when a Sabangnet alias is j
   await downloadCjUploadsZip(groups);
 
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-  assert.deepEqual(Object.keys(zip.files), [`${product}.xlsx`, "품목명 없음.xlsx"]);
+  assert.deepEqual(Object.keys(zip.files), [`1. ${product}_9건.xlsx`, "2. 품목명 없음_1건.xlsx"]);
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await zip.file(`${product}.xlsx`).async("arraybuffer"));
+  await workbook.xlsx.load(await zip.file(`1. ${product}_9건.xlsx`).async("arraybuffer"));
   const sheet = workbook.worksheets[0];
   assert.deepEqual([2, 3, 4].map((row) => sheet.getCell(`O${row}`).text), ["1", "2", "3"]);
   assert.deepEqual([2, 3, 4].map((row) => sheet.getCell(`G${row}`).text), ["2", "3", "4"]);

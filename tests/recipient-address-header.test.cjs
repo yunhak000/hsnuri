@@ -50,7 +50,7 @@ test("the personal order address header feeds both CJ downloads and the Jeju del
   await downloadCjUploadsZip(groups);
 
   const zip = await JSZip.loadAsync(await downloads[1].arrayBuffer());
-  const buffers = [await downloads[0].arrayBuffer(), await zip.file("감귤.xlsx").async("nodebuffer")];
+  const buffers = [await downloads[0].arrayBuffer(), await zip.file("1. 감귤_6건.xlsx").async("nodebuffer")];
   for (const buffer of buffers) {
     const output = new ExcelJS.Workbook();
     await output.xlsx.load(buffer);

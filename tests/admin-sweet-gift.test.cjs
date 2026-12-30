@@ -48,7 +48,7 @@ test("고당 1.5kg과 3kg 선물세트는 각각 기본 행과 CJ 품목으로 �
   const job = admin(gift(3, 15), gift(1.5));
   const sheet = await exportSheet({ job });
   assert.deepEqual(["A6","B6","C6","C7"].map(a => sheet.getCell(a).text), ["고당","세트","1.5kg(S~M)","3kg(S~M)"]);
-  assert.deepEqual(["G6","G7","G38"].map(a => sheet.getCell(a).result ?? sheet.getCell(a).value), [1,15,16]);
+  assert.deepEqual(["G6","G7","G47"].map(a => sheet.getCell(a).result ?? sheet.getCell(a).value), [1,15,16]);
   assert.deepEqual([...buildCjGroupedRows([], job.originalRows, job).keys()], ["고당_세트_1.5kg(S~M)", "고당_세트_3kg(S~M)"]);
 });
 
@@ -58,5 +58,5 @@ test("같은 선물세트의 새 중량만 해당 출력에 추가하고 복수 
   assert.deepEqual(rows.filter(r => r.variety === "고당" && r.kind === "세트").map(r => [r.weight,r.admin]),
     [["1.5kg(S~M)",0],["2kg(S~M)",2],["3kg(S~M)",0],["4kg(S~M)",1]]);
   assert.equal(rows.filter(r => r.newItem).length, 2);
-  assert.equal((await buildDeliveryOrder({})).length, 33);
+  assert.equal((await buildDeliveryOrder({})).length, 42);
 });

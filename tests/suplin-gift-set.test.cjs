@@ -63,9 +63,9 @@ test("품목별 집계와 ZIP은 한 그룹이며 CJ 17열과 원상품명, 옵�
   assert.deepEqual(aggregate.map((row) => [row.itemName, row.totalBox]), [[group, 5]]);
   await downloadCjUploadsZip(buildCjGroupedRows([], rows, source));
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-  assert.deepEqual(Object.keys(zip.files), [group + ".xlsx"]);
+  assert.deepEqual(Object.keys(zip.files), ["1. " + group + "_5건.xlsx"]);
   const book = new ExcelJS.Workbook();
-  await book.xlsx.load(await zip.file(group + ".xlsx").async("arraybuffer"));
+  await book.xlsx.load(await zip.file("1. " + group + "_5건.xlsx").async("arraybuffer"));
   assert.equal(book.worksheets.length, 1);
   const sheet = book.worksheets[0];
   assert.deepEqual(sheet.getRow(1).values.slice(1), [

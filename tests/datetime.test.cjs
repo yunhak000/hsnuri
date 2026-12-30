@@ -144,12 +144,12 @@ test("final workbook preserves original timestamps while CJ exports normalized t
   assert.equal(final.worksheets[0].getCell("A2").value.toISOString(), "2026-11-04T13:05:09.000Z");
   assert.equal(final.worksheets[0].getCell("B2").value, "Wed Nov 04 2026 13:05:09 GMT+0900 (Korean Standard Time)");
 
-  const groups = new Map([["테스트", [{ 품목명: original.rows[0]["주문일시"] }]]]);
+  const groups = new Map([["테스트", [{ 박스수량: 1, 품목명: original.rows[0]["주문일시"] }]]]);
   await downloadCjUploadsSingle(groups);
   await downloadCjUploadsZip(groups);
   const JSZip = require("jszip");
   const zip = await JSZip.loadAsync(await downloads[2].blob.arrayBuffer());
-  const buffers = [await downloads[1].blob.arrayBuffer(), await zip.file("테스트.xlsx").async("nodebuffer")];
+  const buffers = [await downloads[1].blob.arrayBuffer(), await zip.file("1. 테스트_1건.xlsx").async("nodebuffer")];
   for (const buffer of buffers) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer);
@@ -173,7 +173,7 @@ test("Sabangnet ZIP and combined exports map product, admin product and sales ch
   assert.match(downloads[1].name, /^\d{4}-\d{2}-\d{2}_한섬누리_CJ제출용_품목별엑셀\.zip$/);
   const zip = await require("jszip").loadAsync(await downloads[1].blob.arrayBuffer());
   const cases = [[await downloads[0].blob.arrayBuffer(), rows]];
-  for (const row of rows) cases.push([await zip.file(`${row.상품약어}.xlsx`).async("nodebuffer"), [row]]);
+  for (const row of rows) cases.push([await zip.file(`${rows.indexOf(row)+1}. ${row.상품약어}_${row.수량}건.xlsx`).async("nodebuffer"), [row]]);
   for (const [buffer, expected] of cases) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer);
@@ -585,10 +585,10 @@ test("only Sabangnet final export removes the first worksheet header after filli
 test("CJ ZIP and combined workbook use original product names with item name fallback", async () => {
   const { buildCjGroupedRows, downloadCjUploadsSingle, downloadCjUploadsZip } = load("src/lib/excel/writeCJUploads.ts");
   const rows = [
-    { 상품주문번호: "1", 상품약어: "분류A", 품목명: "품목A", 원본엑셀상품명: "원본 상품A", 옵션: "옵션A", 매출처: "거래처A" },
-    { 상품주문번호: "2", 상품약어: "분류A", 품목명: "품목B", 원본엑셀상품명: "", 상품명: "다른 상품B", 상품옵션: "옵션B", 매출처: "거래처B" },
-    { 상품주문번호: "3", 상품약어: "분류B", 품목명: "품목C", 원본엑셀상품명: "  \n ", 매출처: "거래처C" },
-    { 상품주문번호: "4", 상품약어: "분류B", 품목명: "품목D", 매출처: "" },
+    { 상품주문번호: "1", 수량: 1, 상품약어: "분류A", 품목명: "품목A", 원본엑셀상품명: "원본 상품A", 옵션: "옵션A", 매출처: "거래처A" },
+    { 상품주문번호: "2", 수량: 1, 상품약어: "분류A", 품목명: "품목B", 원본엑셀상품명: "", 상품명: "다른 상품B", 상품옵션: "옵션B", 매출처: "거래처B" },
+    { 상품주문번호: "3", 수량: 1, 상품약어: "분류B", 품목명: "품목C", 원본엑셀상품명: "  \n ", 매출처: "거래처C" },
+    { 상품주문번호: "4", 수량: 1, 상품약어: "분류B", 품목명: "품목D", 매출처: "" },
   ];
   const groups = buildCjGroupedRows(Object.keys(rows[0]), rows);
   downloads = [];
@@ -597,11 +597,11 @@ test("CJ ZIP and combined workbook use original product names with item name fal
 
   const JSZip = require("jszip");
   const zip = await JSZip.loadAsync(await downloads[1].blob.arrayBuffer());
-  assert.deepEqual(Object.keys(zip.files), ["분류A.xlsx", "분류B.xlsx"]);
+  assert.deepEqual(Object.keys(zip.files), ["1. 분류A_2건.xlsx", "2. 분류B_2건.xlsx"]);
   const cases = [
     [await downloads[0].blob.arrayBuffer(), ["원본 상품A", "품목B", "품목C", "품목D"], ["품목A", "품목B", "품목C", "품목D"], ["거래처A", "거래처B", "거래처C", ""]],
-    [await zip.file("분류A.xlsx").async("nodebuffer"), ["원본 상품A", "품목B"], ["품목A", "품목B"], ["거래처A", "거래처B"]],
-    [await zip.file("분류B.xlsx").async("nodebuffer"), ["품목C", "품목D"], ["품목C", "품목D"], ["거래처C", ""]],
+    [await zip.file("1. 분류A_2건.xlsx").async("nodebuffer"), ["원본 상품A", "품목B"], ["품목A", "품목B"], ["거래처A", "거래처B"]],
+    [await zip.file("2. 분류B_2건.xlsx").async("nodebuffer"), ["품목C", "품목D"], ["품목C", "품목D"], ["거래처C", ""]],
   ];
   for (const [buffer, expected, expectedAdminNames, expectedSalesAccounts] of cases) {
     const workbook = new ExcelJS.Workbook();

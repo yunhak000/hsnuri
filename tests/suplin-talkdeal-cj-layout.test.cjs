@@ -63,8 +63,8 @@ async function generate(source) {
   await downloadCjUploadsZip(groups);
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
   assert.deepEqual(Object.keys(zip.files), source.originalFileName === "일반.xlsx"
-    ? ["감귤 3kg.xlsx", "한라봉 2kg.xlsx"]
-    : ["한라봉_벌크_2kg(8~11입).xlsx", "감귤 3kg _ 로얄과.xlsx", "감귤 3kg.xlsx"]);
+    ? ["1. 감귤 3kg_4건.xlsx", "2. 한라봉 2kg_2건.xlsx"]
+    : ["1. 한라봉_벌크_2kg(8~11입)_2건.xlsx", "2. 감귤 3kg _ 로얄과_2건.xlsx", "3. 감귤 3kg_2건.xlsx"]);
   const zipped = await Promise.all(Object.values(zip.files).map(async (entry) => read(await entry.async("arraybuffer"))));
   return { single, zipped };
 }

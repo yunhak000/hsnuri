@@ -112,7 +112,7 @@ test("CJ 파일명은 선택 원본을 구분하고 ZIP 안의 품목명은 유�
   await downloadCjUploadsZip(groups, undefined, getOriginalLabel(10));
   const zip = downloads.pop();
   assert.match(zip.name, /_11번째엑셀_CJ제출용_품목별엑셀\.zip$/);
-  assert.deepEqual(Object.keys((await require("jszip").loadAsync(await zip.blob.arrayBuffer())).files), ["감귤.xlsx"]);
+  assert.deepEqual(Object.keys((await require("jszip").loadAsync(await zip.blob.arrayBuffer())).files), ["1. 감귤_0건.xlsx"]);
 });
 
 test("여러 원본에서 회신만 초기화할 때 톡딜 자동 취소와 수동 취소 및 업로드 순서를 유지한다", async () => {

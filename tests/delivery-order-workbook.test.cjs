@@ -69,7 +69,7 @@ test("delivery order groups uploaded sources and uses product keys, variant, pac
   };
 
   const rows = await buildDeliveryOrder(jobs);
-  assert.equal(rows.length, 33);
+  assert.equal(rows.length, 42);
   assert.deepEqual([find(rows, "고당", "벌크", "2.5(S~M)").kakao,
     find(rows, "고당", "벌크", "2.5(S~M)").admin], [13, 2]);
   assert.equal(find(rows, "고당", "세트", "3kg(S~M)").admin, 1005);
@@ -86,8 +86,8 @@ test("delivery order groups uploaded sources and uses product keys, variant, pac
   assert.equal(find(rows, "한라봉", "세트", "4.5kg(12~16입)").kakao, 19);
   assert.equal(find(rows, "황금향", "벌크", "2.5kg(10~15입)").admin, 8);
   assert.equal(find(rows, "황금향", "세트", "4.5kg(15~21입)").admin, 9);
-  assert.equal(find(rows, "천혜향", "세트", "2.5kg").admin, 10);
-  assert.equal(find(rows, "천혜향", "세트", "4.5kg").kakao, 14);
+  assert.equal(find(rows, "천혜향", "세트", "2.5kg(7~12입)").admin, 10);
+  assert.equal(find(rows, "천혜향", "세트", "4.5kg(12~22입)").kakao, 14);
 });
 
 test("new products retain box quantities above the totals with styles and numeric formula caches", async () => {
@@ -102,7 +102,7 @@ test("new products retain box quantities above the totals with styles and numeri
     ]),
   });
   const newRows = rows.filter((row) => row.newItem);
-  assert.equal(rows.length, 34);
+  assert.equal(rows.length, 43);
   assert.deepEqual(newRows.map(({ newItem, kakao, admin }) => [newItem, kakao, admin]), [
     ["카라향 선물세트 3.5kg", 8, 12],
   ]);
@@ -123,20 +123,20 @@ test("new products retain box quantities above the totals with styles and numeri
   assert.deepEqual(sheet.getRow(4).values.slice(1), ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민", "개인발주"]);
   assert.equal(sheet.getCell("A6").master.address, "A5");
   assert.equal(sheet.getCell("A21").master.address, "A8");
-  for (const [line, color] of [[22, "FFFADBD8"], [27, "FFD9EAD3"], [32, "FFFFF2CC"], [36, "FFFCE5CD"], [38, "FFFFF3CD"]]) {
+  for (const [line, color] of [[22, "FFFADBD8"], [30, "FFD9EAD3"], [38, "FFFFF2CC"], [42, "FFFCE5CD"], [47, "FFFFF3CD"]]) {
     assert.equal(sheet.getCell(`A${line}`).fill.fgColor.argb, color);
   }
-  assert.deepEqual(sheet.getCell("D38").value, { formula: "SUM(E38:H38)", result: 20 });
-  assert.deepEqual(sheet.getCell("D39").value, { formula: "SUM(D5:D38)", result: 54 });
-  assert.deepEqual(sheet.getCell("E39").value, { formula: "SUM(E5:E38)", result: 33 });
-  assert.deepEqual(sheet.getCell("G39").value, { formula: "SUM(G5:G38)", result: 21 });
-  assert.equal(sheet.getCell("C39").master.address, "A39");
+  assert.deepEqual(sheet.getCell("D47").value, { formula: "SUM(E47:H47)", result: 20 });
+  assert.deepEqual(sheet.getCell("D48").value, { formula: "SUM(D5:D47)", result: 54 });
+  assert.deepEqual(sheet.getCell("E48").value, { formula: "SUM(E5:E47)", result: 33 });
+  assert.deepEqual(sheet.getCell("G48").value, { formula: "SUM(G5:G47)", result: 21 });
+  assert.equal(sheet.getCell("C48").master.address, "A48");
 
   const zip = await JSZip.loadAsync(buffer);
   const xml = await zip.file("xl/worksheets/sheet1.xml").async("string");
   assert.match(xml, /<c r="A1"[^>]*><f>TODAY\(\)<\/f><v>46367<\/v><\/c>/);
   assert.match(xml, /<c r="D5"[^>]*><f>SUM\(E5:H5\)<\/f><v>0<\/v><\/c>/);
-  assert.match(xml, /<c r="D39"[^>]*><f>SUM\(D5:D38\)<\/f><v>54<\/v><\/c>/);
+  assert.match(xml, /<c r="D48"[^>]*><f>SUM\(D5:D47\)<\/f><v>54<\/v><\/c>/);
 });
 
 test("delivery order reports unrecognized sources or invalid box quantities instead of dropping them", async () => {

@@ -82,7 +82,7 @@ test("카카오 ZIP과 통합에서 엑셀 일련번호의 시간, 같은 시각
   assert.deepEqual(ids(book.getWorksheet("극소")), ["other", ...expected]);
   await downloadCjUploadsZip(buildCjGroupedRows(headers, rows, kakao));
   const zip = await JSZip.loadAsync(await downloads.pop().blob.arrayBuffer());
-  const sheet = (await read(await zip.file("황금향_벌크_2kg(10~15입).xlsx").async("nodebuffer"))).worksheets[0];
+  const sheet = (await read(await zip.file("2. 황금향_벌크_2kg(10~15입)_6건.xlsx").async("nodebuffer"))).worksheets[0];
   assert.deepEqual(ids(sheet), expected);
   assert.equal(asTable(sheet)[1][1], "2026-12-21 08:00:00");
 });
