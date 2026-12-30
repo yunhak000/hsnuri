@@ -46,4 +46,5 @@ export const ORIGINAL_ORDER_KEY_COLS = [
   ORIGINAL_KEY_COL,
   ORIGINAL_FALLBACK_KEY_COL,
   CJ_REPLY_KEY_COL,
+  "사방넷 주문번호",
 ] as const;

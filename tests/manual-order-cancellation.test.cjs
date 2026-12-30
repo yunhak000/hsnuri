@@ -190,3 +190,24 @@ test("both CJ download formats include product options for Suplin and Talk Deal 
     assert.deepEqual(products, [expectedProduct, "감귤"]);
   }
 });
+
+test("쇼핑몰 주문번호가 비면 사방넷 번호별로 취소하고 남은 주문에만 운송장을 반영한다", async () => {
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet("전체 주문").addRows([
+    ["★쇼핑몰 주문번호★", "상품명", "사방넷 주문번호", "송장번호"],
+    ["", "감귤", "0011", ""],
+    ["", "감귤", "0012", ""],
+  ]);
+  const workspace = await makeWorkspace([[book, "일반.xlsx"]]);
+  const [selection] = findCancellationOrders(workspace.jobs, "0011");
+  assert.equal(selection.orderKey, "0011");
+  const next = cancelOriginalOrders(workspace, [selection]);
+  const job = next.jobs["original-1"];
+  const cj = buildCjGroupedRows(job.originalHeaders, job.originalRows, job);
+  assert.deepEqual([...cj.values()].flat().map(row => row.상품주문번호), ["0012"]);
+  const matched = matchWorkspace(next, new Map([["0012", ["000123"]]]));
+  const result = await downloadFinal(matched.jobs["original-1"]);
+  assert.equal(result.getWorksheet("취소").getCell("C2").text, "0011");
+  assert.equal(result.getWorksheet("전체 주문").getCell("C2").text, "0012");
+  assert.equal(result.getWorksheet("전체 주문").getCell("D2").text, "000123");
+});
