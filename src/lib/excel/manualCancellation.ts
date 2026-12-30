@@ -11,7 +11,7 @@ export type TCancellationOrder = TCancellationSelection & {
 const buyerHeaders = ["주문자명", "주문자성명", "주문자", "구매자명", "구매자"] as const;
 const recipientHeaders = [...RECIPIENT_NAME_HEADERS, "수령인명", "받는분이름", "수취인성명"];
 const orderNumberHeaders = new Set(
-  [...ORIGINAL_ORDER_KEY_COLS, "사방넷 주문번호", "거래처주문번호", "주문번호"].map(normalizeHeader),
+  [...ORIGINAL_ORDER_KEY_COLS, "거래처주문번호", "주문번호"].map(normalizeHeader),
 );
 
 export const getCancellationOrderDetails = (row: TOriginalRow) => ({
