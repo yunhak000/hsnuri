@@ -96,6 +96,8 @@ const sanitizeFileName = (name: string, fallback: string) => {
  * ✅ CJ 컬럼 매핑 테이블
  * ===============================
  */
+const suplinOther2Headers = ["사방넷 주문번호", "사방넷주문번호", "주문번호"] as const;
+
 const CJ_VALUE_MAP: Record<string, readonly string[]> = {
   // ===== 받는분(수취인) =====
   받는분성명: RECIPIENT_NAME_HEADERS,
@@ -111,7 +113,10 @@ const CJ_VALUE_MAP: Record<string, readonly string[]> = {
   박스수량: ["박스수량", "수량"],
 
   // ===== 주문번호 =====
-  거래처주문번호: ["사방넷 주문번호", "사방넷주문번호", "주문번호"],
+  거래처주문번호: [
+    "거래처주문번호", "거래처 주문번호", "고객주문번호", "고객 주문번호",
+    ...suplinOther2Headers,
+  ],
   상품주문번호: [...ORIGINAL_ORDER_KEY_COLS],
 
   // ===== 보내는분(주문자 매핑) =====
@@ -131,6 +136,15 @@ const CJ_VALUE_MAP: Record<string, readonly string[]> = {
   ],
   보내는분우편번호: ["주문자우편번호", "구매자우편번호"],
   보내는분주소: ["주문자주소", "구매자주소"],
+};
+
+// 공백만 다른 열이 함께 있으면 정규화로 값이 덮이지 않도록 후보 순서를 유지한다.
+const pickClientOrderNumber = (row: TRow, candidates: readonly string[]) => {
+  for (const key of candidates) {
+    const value = toText(row[key]).trim();
+    if (value) return value;
+  }
+  return pickColumnText(row, candidates);
 };
 
 /**
@@ -191,6 +205,13 @@ export const buildCjGroupedRows = (
       }
 
       const candidates = CJ_VALUE_MAP[cjHeader] ?? [cjHeader];
+      if (cjHeader === "거래처주문번호") {
+        // 수플린·톡딜에서는 M열이 주소이고 Q열(기타2)은 기존 사방넷 번호를 유지한다.
+        out[cjHeader] = groups.suplinLayout
+          ? pickColumnText(row, suplinOther2Headers)
+          : pickClientOrderNumber(row, candidates);
+        continue;
+      }
       let value = pickColumnText(row, candidates);
 
       if (normalized === normalizeHeader("매출처") && !value) {
