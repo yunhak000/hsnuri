@@ -121,7 +121,7 @@ test("new products retain box quantities above the totals with styles and numeri
   assert.equal(sheet.getColumn("G").hidden, false);
   assert.equal(sheet.getCell("G5").value, 0);
   assert.deepEqual(sheet.getRow(4).values.slice(1), ["품종", "구분", "중량(kg)", "계", "카카오", "톡딜", "어드민", "개인발주"]);
-  assert.equal(sheet.getCell("A6").master.address, "A5");
+  assert.equal(sheet.getCell("A7").master.address, "A6");
   assert.equal(sheet.getCell("A21").master.address, "A8");
   for (const [line, color] of [[22, "FFFADBD8"], [30, "FFD9EAD3"], [38, "FFFFF2CC"], [42, "FFFCE5CD"], [47, "FFFFF3CD"]]) {
     assert.equal(sheet.getCell(`A${line}`).fill.fgColor.argb, color);

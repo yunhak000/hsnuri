@@ -25,6 +25,13 @@ const weightColors: Record<string, string> = {
   "4.5kg(3S)": "FF00B0F0",
 };
 
+const varietyLabel = (row: TDeliveryRow) => {
+  if (row.variety !== "고당" || row.newItem) return row.variety;
+  if (row.kind === "벌크") return "12↑ 고당";
+  if (row.kind === "세트") return "13↑ 고당";
+  return row.variety;
+};
+
 const getWeightColor = (row: TDeliveryRow) => {
   if (row.newItem) return undefined;
   if (row.variety === "고당") return "FF00B0F0";
@@ -73,7 +80,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
     const line = firstDataRow + index;
     const result = row.kakao + row.talkDeal + row.admin + row.personal;
     sheet.getRow(line).values = [
-      row.variety, row.kind, row.weight,
+      varietyLabel(row), row.kind, row.weight,
       { formula: `SUM(E${line}:H${line})`, result }, row.kakao, row.talkDeal, row.admin, row.personal,
     ];
     totals.kakao += row.kakao;
@@ -93,7 +100,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
       const wrappedLines = Math.ceil(displayWidth / 16);
       sheet.getRow(line).height = Math.max(15.5, wrappedLines * 14.5);
     } else {
-      extend(varieties, row.variety, line);
+      extend(varieties, varietyLabel(row), line);
       extend(kinds, `${row.variety}/${row.kind}`, line);
     }
   }
@@ -119,7 +126,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
   const divider: Partial<ExcelJS.Border> = { style: "double", color: { argb: black } };
   const startsVariety = (line: number) =>
     line > firstDataRow && line < totalLine
-    && rows[line - firstDataRow - 1].variety !== rows[line - firstDataRow].variety;
+    && varietyLabel(rows[line - firstDataRow - 1]) !== varietyLabel(rows[line - firstDataRow]);
   const frame: Partial<ExcelJS.Border> = { style: "thick", color: { argb: black } };
   for (let line = 4; line <= totalLine; line += 1) {
     const isTotal = line === totalLine;
@@ -133,7 +140,7 @@ export const downloadDeliveryOrder = async (rows: TDeliveryRow[], now = new Date
       cell.font = { name: fontName, size: isItemLabel ? 11 : 10, bold: isBand || isItemLabel || column === 4, color: { argb: black } };
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: column === 1 };
       const mergedGroup = item && !item.newItem
-        ? column === 1 ? varieties.get(item.variety) : column === 2 ? kinds.get(`${item.variety}/${item.kind}`) : undefined
+        ? column === 1 ? varieties.get(varietyLabel(item)) : column === 2 ? kinds.get(`${item.variety}/${item.kind}`) : undefined
         : undefined;
       // The merged cell anchor also carries the border of the range's last row.
       const bottomLine = mergedGroup && line === mergedGroup.start ? mergedGroup.end : line;
