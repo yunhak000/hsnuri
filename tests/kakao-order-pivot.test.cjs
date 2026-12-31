@@ -96,13 +96,14 @@ test("원우 원본의 주문 시트만 사용하고 취소 제외 및 매칭된
   const file = downloads.pop();
   assert.match(file.name, /^원우_품목별주문서_운송장반영\.xlsx$/);
   const output = await new ExcelJS.Workbook().xlsx.load(await file.blob.arrayBuffer());
-  assert.equal(output.worksheets.length, 3);
-  assert.equal(output.worksheets[0].name,"레2.5벌크_1");
-  for (const s of [output.worksheets[0], output.worksheets[2]]) {
-    assert.equal(s.rowCount, 2);
-    assert.equal(s.getCell("F2").text,"00012");
-    assert.equal(s.getCell("H2").text,"00013");
-    for (const addr of ["F2", "H2"]) assert.equal(s.getCell(addr).fill.fgColor.argb, "FFFFFF00");
+  assert.deepEqual(output.worksheets.map(s => s.name),
+    ["주문서확인처리_원우_발주양식", "레2.5벌크_1", "Sheet1", "_피벗원본"]);
+  for (const [sheet, line] of [[output.worksheets[0], 1], [output.worksheets[1], 2]]) {
+    assert.equal(sheet.rowCount, line);
+    assert.equal(sheet.getCell(line, 5).text, "001");
+    assert.equal(sheet.getCell(line, 6).text, "00012");
+    assert.equal(sheet.getCell(line, 8).text, "00013");
+    for (const col of [6, 8]) assert.equal(sheet.getCell(line, col).fill.fgColor.argb, "FFFFFF00");
   }
 });
 
