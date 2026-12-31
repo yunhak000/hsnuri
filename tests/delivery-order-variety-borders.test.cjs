@@ -44,7 +44,7 @@ test("품종 경계만 A~H열 전체에 검은 이중선으로 저장한다", as
     for (let column = 1; column <= 8; column++) {
       const above = sheet.getCell(line - 1, column).border.bottom;
       const below = sheet.getCell(line, column).border.top;
-      if (rows[index - 1].variety !== rows[index].variety) {
+      if (sheet.getCell(line - 1, 1).text !== sheet.getCell(line, 1).text) {
         assert.deepEqual(above, double, `row ${line - 1}, column ${column}: bottom`);
         assert.deepEqual(below, double, `row ${line}, column ${column}: top`);
       } else {

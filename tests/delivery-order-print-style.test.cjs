@@ -64,7 +64,8 @@ test("delivery workbook applies compact black typography and borders while prese
     assert.deepEqual(sheet.getCell(address).border[side], { style, color: { argb: "FF000000" } }, `${address} ${side}`);
   expectBorder("A4", "top", "thick");
   expectBorder("A4", "left", "thick");
-  expectBorder("E5", "bottom", "thin");
+  expectBorder("E5", "bottom", "double");
+  expectBorder("E6", "bottom", "thin");
   expectBorder("F5", "right", "thin");
   expectBorder("H5", "right", "thick");
   expectBorder("A19", "left", "thick");

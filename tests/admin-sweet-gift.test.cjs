@@ -47,7 +47,7 @@ const admin = (...originalRows) => ({ originalFileName: "주문서_테스트.xls
 test("고당 1.5kg과 3kg 선물세트는 각각 기본 행과 CJ 품목으로 분리한다", async () => {
   const job = admin(gift(3, 15), gift(1.5));
   const sheet = await exportSheet({ job });
-  assert.deepEqual(["A6","B6","C6","C7"].map(a => sheet.getCell(a).text), ["고당","세트","1.5kg(S~M)","3kg(S~M)"]);
+  assert.deepEqual(["A6","B6","C6","C7"].map(a => sheet.getCell(a).text), ["13↑ 고당","세트","1.5kg(S~M)","3kg(S~M)"]);
   assert.deepEqual(["G6","G7","G47"].map(a => sheet.getCell(a).result ?? sheet.getCell(a).value), [1,15,16]);
   assert.deepEqual([...buildCjGroupedRows([], job.originalRows, job).keys()], ["고당_세트_1.5kg(S~M)", "고당_세트_3kg(S~M)"]);
 });
