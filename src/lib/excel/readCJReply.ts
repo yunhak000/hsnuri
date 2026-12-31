@@ -26,6 +26,17 @@ const buildHeaderIndexMap = (ws: ExcelJS.Worksheet) => {
   return headerMap;
 };
 
+// CJ 예약현황은 마지막 행에 주문 대신 B열 건수와 C열 합계만 기록한다.
+const isCountFooter = (ws: ExcelJS.Worksheet, row: ExcelJS.Row) => {
+  if (row.number !== ws.rowCount || toText(row.getCell(2).value).trim() !== "건수") return false;
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(toText(row.getCell(3).value).trim())) return false;
+  let hasOtherData = false;
+  row.eachCell((cell, column) => {
+    if (column !== 2 && column !== 3 && toText(cell.value).trim()) hasOtherData = true;
+  });
+  return !hasOtherData;
+};
+
 export const readCjReplyFile = async (
   file: File,
 ): Promise<TReadReplyResult> => {
@@ -58,7 +69,7 @@ export const readCjReplyFile = async (
   const skipped: Array<{ reason: string; sourceFileName: string }> = [];
 
   ws.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+    if (rowNumber === 1 || isCountFooter(ws, row)) return;
 
     const key = toText(row.getCell(keyCol).value).trim();
     const tracking = toText(row.getCell(trackingCol).value).trim();
@@ -131,7 +142,7 @@ export const readCjReplyFiles = async (
       return column ? [{ name, column }] : [];
     });
     ws.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return;
+      if (rowNumber === 1 || isCountFooter(ws, row)) return;
 
       const orderNo = keyCol ? toText(row.getCell(keyCol).value).trim() : "";
       const tracking = trackingCol ? toText(row.getCell(trackingCol).value).trim() : "";
