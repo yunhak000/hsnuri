@@ -116,7 +116,8 @@ export async function buildOrderSheets(job: TJobState) {
   });
 
   const book = new ExcelJS.Workbook();
-  if (!talk) addOrders(book, job.suplinSheetName || "수플린", headers, data, "FF3964A3", false);
+  const orderSheetName = job.suplinSheetName || (talk ? "주문서확인처리_원우_발주양식" : "수플린");
+  addOrders(book, orderSheetName, headers, data, "FF3964A3", false);
   const all = [...groups.values()];
   const regular = all.filter(g => !g.isResend);
   const main = [...regular];
@@ -137,11 +138,7 @@ export async function buildOrderSheets(job: TJobState) {
     addOrders(book, sheetName(book, group), headers, group.rows, group.isResend ? "FFE59A28" : "FF25816A");
   }
   const sheet = book.addWorksheet("Sheet1");
-  if (talk) {
-    const source = addOrders(book, job.suplinSheetName || "주문서확인처리_원우_발주양식", headers, data, "FF3964A3");
-    return addOrderPivot(book, sheet, source, { headers, data, alias, product, quantity });
-  }
-  // 헤더 없는 수플린 첫 행도 새로 고침할 때 집계되도록 피벗 전용 범위만 별도로 둔다.
+  // 헤더 없는 전체 시트의 첫 행도 새로 고침할 때 집계되도록 피벗 전용 범위만 별도로 둔다.
   const source = book.addWorksheet("_피벗원본", { state: "veryHidden" });
   const fields = ["상품약어", "상품명", "박스수량"];
   const records = data.map(row => [row[alias], row[product], row[quantity]]);
